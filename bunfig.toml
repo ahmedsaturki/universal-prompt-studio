@@ -1,0 +1,6 @@
+[install]
+# Use bun's native node_modules structure
+node_modules = "node_modules"
+
+[build]
+# Build configuration

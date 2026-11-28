@@ -1,0 +1,17 @@
+{
+  "name": "@prompt-studio/evaluation",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json --outDir dist",
+    "dev": "tsc --watch",
+    "test": "tsc --noEmit",
+    "run:eval": "node dist/run-eval.js"
+  },
+  "dependencies": {
+    "@prompt-studio/core": "file:../core",
+    "@prompt-studio/pipeline": "file:../pipeline"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "prompt-studio-mcp",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json --outDir dist",
+    "dev": "ts-node src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@prompt-studio/core": "file:../core",
+    "@modelcontextprotocol/sdk": "^0.4.0",
+    "zod": "^3.23.8"
+  }
+}
