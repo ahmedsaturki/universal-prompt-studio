@@ -97,6 +97,7 @@
 | CritiqueTab | ✅ عرض التقييم مع أشرطة التقدم |
 | ProvenanceTab | ✅ عرض الافتراضات مع مؤشرات بصرية |
 | StructureTab | ✅ عرض JSON الخام للبنية |
+| **RefineScreen** | ✅ مربع feedback + زر Refine، يعرض IR المحدث + نتائج المراحل |
 
 ### 3.2 وضعيات العمل
 - **Quick**: لا تساؤلات، يفترض الافتراضات
@@ -205,16 +206,102 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
+## Phase 5: Refinement Iteration (v0.1.12) ✅
+
+### 5.1 Refine Iteration UI + API Integration
+- **Endpoint:** `POST /v1/refine` - موجود ويعمل كـ stub (يرجع نفس IR مع نتائج مراحل مصنعة)
+- **Request Contract:** `RefineRequest` = `{ir: PromptIR, feedback: string, maxCycles?, targetId?}`
+- **Response Contract:** `RefineResponse` = `{ir, feedback, results: Array<{stage, success, durationMs, error?}>, traceId, requestId}`
+- **UI (packages/web-app/src/index.tsx):**
+  - شاشة `'refine'` جديدة (`RefineScreen`) مع مربع نص للـ feedback + زر "Refine"
+  - زر "Refine" في `WorkspaceScreen` يتنقل للشاشة الجديدة
+  - `handleRefine` يستدعي API مع `Authorization: Bearer <VITE_API_KEY>`
+  - يعرض IR المحدث + نتائج المراحل (stage results) بدلاً من `.prompt` الخاطئ
+  - يبقى على شاشة `'refine'` بعد النجاح لعرض النتيجة
+
+### 5.2 Auth Integration for Web App
+- متغير بيئة `VITE_API_KEY` (مطلوب، يبدأ بـ `sk_` وأطول من 20 حرف)
+- ملفات: `.env` (gitignored)، `.env.example`، `src/env.d.ts` (Vite client types)
+- دالة `apiHeaders()` تضيف `Authorization: Bearer` + `Content-Type` للـ `handleCompile` و `handleRefine`
+- `API_BASE_URL` محدث إلى `http://localhost:3000/v1`
+
+### 5.3 Build & Config Fixes (committed in edeebce + d1bcbcc)
+- `index.html`: entry `/src/index.ts` → `/src/index.tsx`
+- `postcss.config.js` / `tailwind.config.js` → `.cjs` (حل ESM/CJS conflict تحت `"type": "module"`)
+- `npm run build` (tsc -b) يمر بنجاح
+
+---
+
 ## Next Phases (المخطط لاحقاً)
 
 | Phase | Scope | Status |
 |-------|-------|--------|
 | Phase 4 | Library, versions, projects, style profile | ✅ مكتمل |
-| Phase 5 | Decomposition and test bench (planned) | Planned |
-| Phase 6 | Public API and key management (planned) | Planned |
-| Phase 7 | Desktop application (planned) | Planned |
+| Phase 5 | Refinement Iteration (UI + API) | ✅ مكتمل |
+| Phase 6 | Decomposition and test bench (planned) | Planned |
+| Phase 7 | Public API and key management (planned) | Planned |
+| Phase 8 | Desktop application (planned) | Planned |
+
+---
+
+## Usage (Updated)
+
+### طريقة الاستخدام - Universal Prompt Studio
+
+#### 1. عبر الواجهة الويب (Web App)
+```bash
+# تشغيل التطبيق - API على :3000، Web App على :3002
+npm run start:api
+npm run dev --workspace=packages/web-app
+```
+- الوصول إلى `http://localhost:3002`
+- إدخال المحتوى في شاشة "Capture"
+- مراجعة النتائج في شاشة "Workspace"
+- **جديد:** انقر "Refine" → أدخل feedback → شاهد IR المحدث + نتائج المراحل
+- تفعيل تبويبات Critique/Provenance/Structure
+
+#### 2. عبر خدمة الـ MCP
+```bash
+# تشغيل خدمة الـ MCP
+npm run start:mcp
+```
+
+#### 3. عبر API REST
+```bash
+# تشغيل الخادم
+npm run start:api
+```
+- `POST /v1/compile` - تجميع prompt (يتطلب Authorization: Bearer sk_...)
+- `POST /v1/refine` - تحسين IR مع feedback (يتطلب Authorization: Bearer sk_...)
+- `GET /v1/health` - فحص الصحة (عام)
+
+#### 4. عبر CLI
+```bash
+# بناء المشروع
+npm run build
+# تشغيل الاختبارات
+npm run test
+```
+
+### Environment Setup (Web App)
+```bash
+cd packages/web-app
+cp .env.example .env
+# عدل VITE_API_KEY=sk_dev_local_prompt_studio_key_32chars
+npm run dev
+```
+
+### Build Commands
+```bash
+npm run build           # بناء المشروع (tsc -b)
+npm run test            # تشغيل كل الاختبارات
+npm run test:api        # اختبارات API فقط
+npm run start:api       # تشغيل خادم الـ API على :3000
+npm run dev --workspace=packages/web-app  # تشغيل Web App على :3002
+npm run start:mcp       # تشغيل خدمة الـ MCP
+```
 
 ---
 
 *Last Updated: 2026-11-29*
-*Version: 0.1.11*
+*Version: 0.1.12*
