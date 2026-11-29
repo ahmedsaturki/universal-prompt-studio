@@ -1,0 +1,20 @@
+{
+  "name": "@prompt-studio/desktop",
+  "version": "0.1.8",
+  "private": true,
+  "main": "dist/main.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "electron .",
+    "start:dev": "cross-env NODE_ENV=development electron ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "cross-env": "^7.0.3",
+    "electron": "^31.7.7",
+    "typescript": "5.4"
+  }
+}

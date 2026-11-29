@@ -3,10 +3,12 @@
   "version": "0.1.8",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "packages/desktop"
   ],
   "scripts": {
     "build": "tsc -b",
+    "start:desktop": "npm run build && electron .",
     "clean": "powershell -command \"Get-ChildItem -Recurse -Directory dist | Remove-Item -Force -Recurse\"",
     "test": "npm run build && node --test packages/**/tests/**/*.test.ts",
     "test:api": "node --test packages/api/tests/**/*.test.ts",
