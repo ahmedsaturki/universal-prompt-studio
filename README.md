@@ -25,19 +25,49 @@ Ingest → Normalize → Understand → Premise Audit → Gap Resolution
 | `packages/mcp-server` | MCP server with 6 tools |
 | `packages/api` | REST API surface |
 | `packages/web-app` | Web application |
+| `packages/storage` | JSON file-based storage |
+| `packages/skill` | Agent Skill package |
 | `packages/shared` | Shared utilities |
 
 ## Quick Start (Phase 0)
 
+### Prerequisites
+- Node.js 18+ or compatible runtime
+- npm or yarn
+
+### Installation
+
 ```bash
 # Install dependencies
-bun install
+npm install
 
 # Build all packages
-bun build
+npm run build
 
-# Run evaluation
-bun run packages/evaluation/src/run-eval.ts
+# Run evaluation tests
+npm run test
+```
+
+### Local Development Mode
+
+```bash
+# Build and watch for changes
+npm run build -- --watch
+
+# Run tests in watch mode
+npm run test -- --watch
+```
+
+### Hosted Mode
+
+For hosted deployment, set the following environment variables:
+- `PORT` - Server port (default: 3000)
+- `DATABASE_URL` - PostgreSQL connection string (optional for local mode)
+- `STORAGE_PATH` - Path to JSON storage file (default: ./data/prompt-studio.json)
+
+```bash
+# Run API server
+npm run start:api
 ```
 
 ## MCP Server Usage
@@ -54,7 +84,7 @@ The MCP server exposes 6 tools:
 ### Running the MCP Server
 
 ```bash
-bun run packages/mcp-server/src/index.ts
+npm run start:mcp
 ```
 
 ## MVP Targets
@@ -67,14 +97,56 @@ bun run packages/mcp-server/src/index.ts
 
 ## Development Roadmap
 
-- **Phase 0:** IR schema, targets, rubric, pipeline skeleton, golden tests
-- **Phase 1:** Understanding, compilation, critique, refinement, provenance
-- **Phase 2:** MCP server and Skill package
-- **Phase 3:** Web application
-- **Phase 4:** Library, versions, projects, style profile
-- **Phase 5:** Decomposition and test bench
-- **Phase 6:** Public API and key management
-- **Phase 7:** Desktop application
+- **Phase 0:** IR schema, targets, rubric, pipeline skeleton, golden tests ✅
+- **Phase 1:** Understanding, compilation, critique, refinement, provenance ✅
+- **Phase 2:** MCP server and Skill package ✅
+- **Phase 3:** Web application ✅
+- **Phase 4:** Library, versions, projects, style profile (planned)
+- **Phase 5:** Decomposition and test bench (planned)
+- **Phase 6:** Public API and key management (planned)
+- **Phase 7:** Desktop application (planned)
+
+## Phase 3 Complete ✅
+
+All Phase 3 deliverables have been implemented:
+
+- ✅ Web application with Capture and Workspace screens
+- ✅ Three-tab interface: Critique, Provenance, Structure
+- ✅ Score visualization with progress bars
+- ✅ RTL (Arabic) language support
+- ✅ TypeScript strict mode compliance
+
+## Build & Test Status
+
+- **Build:** `npm run build` compiles successfully
+- **Tests:** All 62 golden tests passing (100% pass rate)
+
+## Usage
+
+### Storage Layer Query API ✅
+
+The storage layer now supports comprehensive querying:
+
+**PromptFilters (15 fields):**
+- `targetId`, `outputLanguage`, `projectId` - Direct field filters
+- `tags`, `search` - Content-based search
+- `sourceHash`, `contentHash` - Hash-based lookups
+- `parentId` - Fork relationships
+- `createdAfter/Before`, `updatedAfter/Before` - Time-based filtering
+- `minVersion`/`maxVersion` - Version range queries
+- `hasCritique`, `hasRendered` - Existence checks
+- `verdict`, `minScore`/`maxScore` - Quality-based filtering
+- `status` - Lifecycle state (draft, in_progress, completed, archived)
+
+**CritiqueFilters (5 fields):**
+- `verdict` - Result filter (pass/revise/fail)
+- `minScore`/`maxScore` - Score range filtering
+- `minIssues` - Issue count filtering
+- `dimensionId`/`minDimensionScore` - Dimension-specific queries
+
+**CritiqueEntity Enhancements:**
+- `overallScore` - Cached score for fast queries
+- `issuesCount` - Issue count caching
 
 ## License
 

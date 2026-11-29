@@ -1,6 +1,6 @@
 /**
  * Prompt IR (Intermediate Representation) Schema
- * 
+ *
  * The canonical document that all stages work with.
  * IR v1 is the initial stable schema.
  */
@@ -14,60 +14,69 @@ export const IR_SCHEMA_VERSION = '1.0.0' as const
 export interface PromptIR {
   /** Schema version of this IR document */
   readonly schemaVersion: typeof IR_SCHEMA_VERSION
-  
+
   /** Unique identifier for this IR (derived from content hash) */
   readonly id: string
-  
+
   /** Hash of the source input that generated this IR */
   readonly sourceHash: string
-  
+
   /** Language of the rendered output */
   outputLanguage: string
-  
+
   /** Core intent extracted from the input */
   intent: Intent
-  
+
   /** Target specification (what format to render to) */
   target: TargetReference
-  
+
   /** Model routing for compilation stage */
-  compileRoute: ModelRoute
-  
+  compileRoute?: ModelRoute
+
   /** Metadata tags */
   tags: Record<string, string | string[]>
-  
+
   /** Created timestamp (ISO 8601) */
   createdAt: string
-  
+
   /** Last modified timestamp (ISO 8601) */
   updatedAt: string
+
+  /** Rendered output content (populated by compile stage) */
+  rendered?: string
+
+  /** Critique result (populated by critique stage) */
+  critiqueResult?: CritiqueResult
+
+  /** Provenance links for the rendered output */
+  provenance?: ProvenanceLink[]
 }
 
 export interface Intent {
   /** Primary goal in the user's language */
   goal: string
-  
+
   /** Who the output is for (audience) */
   audience: string
-  
+
   /** Definition of "done" - expected output shape */
   successCriteria: string
-  
+
   /** Hard constraints that must be met */
   constraints: Constraint[]
-  
+
   /** Soft preferences (desired but not required) */
   preferences: Preference[]
-  
+
   /** What explicitly should NOT be done */
   nonGoals: string[]
-  
+
   /** Known unknowns / gaps in the request */
   knownUnknowns: Gap[]
-  
+
   /** Detected contradictions in the request */
   contradictions: Contradiction[]
-  
+
   /** Likely failure modes */
   failureModes: string[]
 }
@@ -75,10 +84,10 @@ export interface Intent {
 export interface Constraint {
   /** Constraint description */
   description: string
-  
+
   /** Source: 'user' if explicitly stated, 'inferred' if inferred */
   source: 'user' | 'inferred'
-  
+
   /** Confidence level (0-1) */
   confidence: number
 }
@@ -86,10 +95,10 @@ export interface Constraint {
 export interface Preference {
   /** Preference description */
   description: string
-  
+
   /** Source: 'user' if explicitly stated, 'inferred' if inferred */
   source: 'user' | 'inferred'
-  
+
   /** Weight: 1-10, higher is stronger preference */
   weight: number
 }
@@ -97,13 +106,13 @@ export interface Preference {
 export interface Gap {
   /** Gap description */
   description: string
-  
+
   /** Whether this gap blocks compilation */
   blocking: boolean
-  
+
   /** Proposed default if available */
   defaultValue?: string
-  
+
   /** Confidence that the default is appropriate (0-1) */
   confidence: number
 }
@@ -111,10 +120,10 @@ export interface Gap {
 export interface Contradiction {
   /** Conflicting statements */
   statements: string[]
-  
+
   /** Resolution approach */
   resolution: string
-  
+
   /** Confidence level (0-1) */
   confidence: number
 }
@@ -126,10 +135,10 @@ export interface Contradiction {
 export interface TargetReference {
   /** Target ID from the catalog */
   id: string
-  
+
   /** Version of the target definition */
   version: string
-  
+
   /** Language-specific options if applicable */
   options?: Record<string, unknown>
 }
@@ -161,13 +170,13 @@ export type ModelTier = 'fast' | 'strong' | 'reasoning'
 export interface ModelRoute {
   /** Provider ID (e.g., 'anthropic', 'openai') */
   provider: string
-  
+
   /** Model ID */
   model: string
-  
+
   /** Tier for routing */
   tier: ModelTier
-  
+
   /** Any special parameters */
   params?: Record<string, unknown>
 }
@@ -179,16 +188,16 @@ export interface ModelRoute {
 export interface ProvenanceLink {
   /** Character span in rendered output (start, end) */
   span: [number, number]
-  
+
   /** Source type */
   source: 'input' | 'inference'
-  
+
   /** Reference to source input ID or inference marker */
   sourceRef: string
-  
+
   /** Confidence level (0-1) */
   confidence: number
-  
+
   /** Explanation of why this content exists */
   explanation: string
 }
@@ -200,10 +209,13 @@ export interface ProvenanceLink {
 export interface StageInput<T = unknown> {
   /** IR document being processed */
   ir: T
-  
+
   /** Trace ID for this pipeline run */
   traceId: string
-  
+
+  /** Raw input text (if available) */
+  input?: string
+
   /** Stage-specific context */
   context?: Record<string, unknown>
 }
@@ -211,13 +223,13 @@ export interface StageInput<T = unknown> {
 export interface StageOutput<T = unknown> {
   /** Updated IR document */
   ir: T
-  
+
   /** Whether the stage was cached */
   fromCache?: boolean
-  
+
   /** Stage-specific warnings or notes */
   warnings?: string[]
-  
+
   /** Any assumptions made by this stage */
   assumptions?: Assumption[]
 }
@@ -225,16 +237,16 @@ export interface StageOutput<T = unknown> {
 export interface Assumption {
   /** Type of assumption */
   type: 'default' | 'inferred'
-  
+
   /** What was assumed */
   description: string
-  
+
   /** Source (input location or 'system') */
   source: string
-  
+
   /** Confidence level (0-1) */
   confidence: number
-  
+
   /** Whether user confirmed this assumption */
   confirmed: boolean
 }
@@ -267,13 +279,15 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
 
 {output_format}
 
+<success_criteria>
 {success_criteria}
+</success_criteria>
 </instructions>
     `.trim(),
     requiredFields: ['task', 'context'],
     optionalFields: ['constraints_list', 'output_format']
   },
-  
+
   system_prompt: {
     id: 'system_prompt',
     version: '1.0.0',
@@ -301,7 +315,7 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
     requiredFields: ['situation'],
     optionalFields: ['user_profile', 'principles', 'decision_rules']
   },
-  
+
   project_instructions: {
     id: 'project_instructions',
     version: '1.0.0',
@@ -325,7 +339,7 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
     requiredFields: ['project_name', 'project_context'],
     optionalFields: ['conventions', 'session_conventions']
   },
-  
+
   markdown_prompt: {
     id: 'markdown_prompt',
     version: '1.0.0',
@@ -344,7 +358,7 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
     requiredFields: ['title', 'body'],
     optionalFields: ['success_criteria']
   },
-  
+
   two_step_chain: {
     id: 'two_step_chain',
     version: '1.0.0',
@@ -521,28 +535,28 @@ export const DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> = {
 }
 
 // ============================================================================
-// Critique Result
+// Critique Result Types
 // ============================================================================
 
 export interface CritiqueResult {
   /** Rubric version used */
   rubricVersion: string
-  
+
   /** Scores for each dimension (1-5 or as defined in rubric) */
   scores: Record<string, number>
-  
+
   /** Overall average score */
   overallScore: number
-  
+
   /** LLM-identified issues with proposed fixes */
   issues: Issue[]
-  
+
   /** Deterministic check results */
   deterministic: DeterministicCheckResult[]
-  
+
   /** Overall verdict: 'pass', 'revise', or 'fail' */
   verdict: 'pass' | 'revise' | 'fail'
-  
+
   /** Generated at */
   createdAt: string
 }
@@ -550,19 +564,19 @@ export interface CritiqueResult {
 export interface Issue {
   /** Dimension this issue relates to */
   dimension: string
-  
+
   /** Severity */
   severity: 'error' | 'warning' | 'info'
-  
+
   /** Description of the issue */
   description: string
-  
+
   /** Location in the prompt (optional span) */
   location?: string
-  
+
   /** Proposed fix */
   fix: string
-  
+
   /** Whether this issue can be auto-fixed */
   autoFixable: boolean
 }
@@ -570,10 +584,10 @@ export interface Issue {
 export interface DeterministicCheckResult {
   /** Check ID */
   checkId: string
-  
+
   /** Whether the check passed */
   passed: boolean
-  
+
   /** Details if failed */
   details?: string
 }
@@ -585,7 +599,7 @@ export interface DeterministicCheckResult {
 export interface ModelProviderAdapter {
   /** Provider ID */
   provider: string
-  
+
   /** Route a request to the appropriate model */
   route(model: string, tier: ModelTier, prompt: unknown): Promise<{
     response: unknown
@@ -593,7 +607,7 @@ export interface ModelProviderAdapter {
     cost: number
     cacheHit: boolean
   }>
-  
+
   /** Redact secrets from input */
   redact(input: string): { content: string; redactionReport: RedactionReport }
 }
@@ -601,10 +615,10 @@ export interface ModelProviderAdapter {
 export interface RedactionReport {
   /** Category of redaction (e.g., 'api_key', 'email', 'phone') */
   category: string
-  
+
   /** Span that was redacted (start, end) */
   span: [number, number]
-  
+
   /** Type */
   type: 'secret' | 'personal_identifier'
 }

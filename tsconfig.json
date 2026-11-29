@@ -1,27 +1,20 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2022", "DOM"],
-    "strict": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "declaration": true,
-    "declarationDir": "./dist",
-    "composite": true
+    "jsx": "react-jsx",
+    "outDir": "./dist",
+    "rootDir": "."
   },
-  "include": [
-    "packages/**/*.ts",
-    "packages/**/*.tsx",
-    "packages/**/*.js",
-    "packages/**/*.jsx"
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/shared" },
+    { "path": "./packages/storage" },
+    { "path": "./packages/pipeline" },
+    { "path": "./packages/api" },
+    { "path": "./packages/skill" },
+    { "path": "./packages/evaluation" },
+    { "path": "./packages/mcp-server" },
+    { "path": "./packages/web-app" }
   ],
-  "exclude": [
-    "node_modules",
-    "dist"
-  ]
+  "files": []
 }

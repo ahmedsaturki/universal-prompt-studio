@@ -74,3 +74,27 @@ packages/api/data/
 
 # Docs temp folder
 docs/
+
+# Noise/temp files from development
+-.txt
+find_requestid.py
+fix-*.js
+fix-*.py
+test-*.txt
+test-*.js
+test-*.mjs
+test-*.ts
+test-*.py
+test_results.txt
+tsc_output.txt
+data/
+*.json
+*.py
+*.mjs
+*.js
+!packages/**/*.ts
+!packages/**/*.tsx
+!packages/**/*.json
+!.gitignore
+!README.md
+!*.md

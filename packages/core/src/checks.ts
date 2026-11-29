@@ -1,10 +1,17 @@
 /**
  * Deterministic Checks
- * 
+ *
  * Fast, reliable checks that can be run without LLM intervention.
  */
 
-import type { DeterministicCheck, DeterministicCheckResult } from './ir'
+import type { DeterministicCheck, DeterministicCheckResult, PromptIR } from './ir.js'
+
+/**
+ * Check result type (alias for compatibility)
+ */
+export type CheckResult = DeterministicCheckResult & {
+  message?: string
+}
 
 /**
  * Default deterministic checks (v1)
@@ -68,7 +75,21 @@ const PLACEHOLDER_PATTERN = /\{\{[^}]+\}\}/g
 /**
  * Common XML tags that should be properly closed
  */
-const XML_TAG_PATTERN = <[^>]+>/g
+const XML_TAG_PATTERN = /<[^>]+>/g
+
+/**
+ * Det_checks array (exported for testing)
+ */
+export const DET_CHECKS: DeterministicCheck[] = [
+  DEFAULT_DETERMINISTIC_CHECKS.unfilled_placeholders,
+  DEFAULT_DETERMINISTIC_CHECKS.malformed_xml,
+  DEFAULT_DETERMINISTIC_CHECKS.missing_success_criteria,
+  DEFAULT_DETERMINISTIC_CHECKS.contradictory_directives,
+  { id: 'length_limits', name: 'Length Limits', description: 'Checks if content exceeds target-specific length limits', severity: 'warning' },
+  DEFAULT_DETERMINISTIC_CHECKS.assumption_tags,
+  DEFAULT_DETERMINISTIC_CHECKS.source_references,
+  DEFAULT_DETERMINISTIC_CHECKS.hard_constraints
+]
 
 /**
  * Contradictory keyword pairs
@@ -87,41 +108,51 @@ const CONTRADICTIONS: [string, string][] = [
  * Run all deterministic checks on a prompt
  */
 export function runDeterministicChecks(
-  content: string,
+  content: PromptIR | string,
   options?: {
     maxLength?: number
     requiresSuccessCriteria?: boolean
     hasXml?: boolean
   }
-): DeterministicCheckResult[] {
-  const results: DeterministicCheckResult[] = []
-  
+): CheckResult[] {
+  // Extract content string from PromptIR if needed
+  const contentStr = typeof content === 'string' ? content : content.rendered || ''
+  const results: CheckResult[] = []
+
   // Check 1: Unfilled placeholders
-  const placeholderMatch = content.match(PLACEHOLDER_PATTERN)
+  // A placeholder like {{name}} is unfilled. Named tags with a value such as
+  // {{source:xyz}} or {{assumption:xyz}} carry content and are not placeholders.
+  const rawPlaceholderMatch = contentStr.match(PLACEHOLDER_PATTERN) ?? []
+  const placeholderMatch = rawPlaceholderMatch.filter(p => !p.includes(':'))
   results.push({
     checkId: 'unfilled_placeholders',
-    passed: !placeholderMatch || placeholderMatch.length === 0,
-    details: placeholderMatch 
+    passed: placeholderMatch.length === 0,
+    details: placeholderMatch.length > 0
+      ? `Found ${placeholderMatch.length} unfilled placeholders: ${placeholderMatch.join(', ')}`
+      : undefined,
+    message: placeholderMatch.length > 0
       ? `Found ${placeholderMatch.length} unfilled placeholders: ${placeholderMatch.join(', ')}`
       : undefined
   })
-  
+
   // Check 2: Malformed XML (if content appears to be XML)
-  const hasXml = content.includes('<') && content.includes('>')
-  if (hasXml) {
-    const matches = content.match(XML_TAG_PATTERN)
+  const hasXmlContent = contentStr.includes('<') && contentStr.includes('>')
+  if (hasXmlContent) {
+    const matches = contentStr.match(XML_TAG_PATTERN)
     const openTags = matches?.filter(m => !m.startsWith('</')) ?? []
     const closeTags = matches?.filter(m => m.startsWith('</')) ?? []
-    
+
     // Simple check: same number of open and close tags
     const valid = openTags.length === closeTags.length && openTags.length > 0
+    const details = valid ? undefined : `Unbalanced XML tags. Open: ${openTags.length}, Close: ${closeTags.length}`
     results.push({
       checkId: 'malformed_xml',
       passed: valid,
-      details: valid ? undefined : `Unbalanced XML tags. Open: ${openTags.length}, Close: ${closeTags.length}`
+      details,
+      message: details
     })
   }
-  
+
   // Check 3: Missing success criteria
   const successCriteriaIndicators = [
     'success criteria',
@@ -131,76 +162,104 @@ export function runDeterministicChecks(
     'output format',
     'you will know it worked when'
   ]
-  const hasSuccessCriteria = successCriteriaIndicators.some(phrase => 
-    content.toLowerCase().includes(phrase)
+  const hasSuccessCriteria = successCriteriaIndicators.some(phrase =>
+    contentStr.toLowerCase().includes(phrase)
   )
+  const criteriaDetails = !options?.requiresSuccessCriteria || hasSuccessCriteria ? undefined : 'No success criteria or output specification found'
   results.push({
     checkId: 'missing_success_criteria',
     passed: !options?.requiresSuccessCriteria || hasSuccessCriteria,
-    details: !hasSuccessCriteria ? 'No success criteria or output specification found' : undefined
+    details: criteriaDetails,
+    message: criteriaDetails
   })
-  
+
   // Check 4: Contradictory directives
   const contradictionsFound: string[] = []
-  const lowerContent = content.toLowerCase()
+  const lowerContent = contentStr.toLowerCase()
   for (const [a, b] of CONTRADICTIONS) {
     if (lowerContent.includes(a) && lowerContent.includes(b)) {
       contradictionsFound.push(`"${a}" and "${b}"`)
     }
   }
+  const contradictionDetails = contradictionsFound.length > 0
+    ? `Found contradictory directives: ${contradictionsFound.join(', ')}`
+    : undefined
   results.push({
     checkId: 'contradictory_directives',
     passed: contradictionsFound.length === 0,
-    details: contradictionsFound.length > 0 
-      ? `Found contradictory directives: ${contradictionsFound.join(', ')}` 
-      : undefined
+    details: contradictionDetails,
+    message: contradictionDetails
   })
-  
+
   // Check 5: Length limit
   if (options?.maxLength) {
-    const exceeds = content.length > options.maxLength
+    const exceeds = contentStr.length > options.maxLength
+    const lengthDetails = exceeds
+      ? `Content is ${contentStr.length} chars, exceeds limit of ${options.maxLength}`
+      : undefined
     results.push({
       checkId: 'length_limit',
       passed: !exceeds,
-      details: exceeds 
-        ? `Content is ${content.length} chars, exceeds limit of ${options.maxLength}` 
-        : undefined
+      details: lengthDetails,
+      message: lengthDetails
     })
   }
-  
+
   // Check 6: Assumption tags (check for {{assumption:xyz}} pattern)
   const assumptionPattern = /\{\{assumption:[^}]+\}\}/gi
-  const hasAssumptions = assumptionPattern.test(content)
-  const assumptionMatch = content.match(assumptionPattern)
+  const hasAssumptions = assumptionPattern.test(contentStr)
+  const assumptionMatch = contentStr.match(assumptionPattern)
+  const assumptionDetails = assumptionMatch
+    ? `Found ${assumptionMatch.length} assumption tag(s)`
+    : undefined
   results.push({
     checkId: 'assumption_tags',
     passed: true, // Info-level, always pass
-    details: assumptionMatch 
-      ? `Found ${assumptionMatch.length} assumption tag(s)` 
-      : undefined
+    details: assumptionDetails,
+    message: assumptionDetails
   })
-  
+
   // Check 7: Hard constraints (check for {{constraint:xyz}} pattern or explicit constraints section)
   const constraintIndicators = ['constraint:', 'must ', 'cannot ', 'will not', 'required']
-  const hasConstraints = constraintIndicators.some(ind => 
-    content.toLowerCase().includes(ind)
+  const hasConstraints = constraintIndicators.some(ind =>
+    contentStr.toLowerCase().includes(ind)
   )
+  const constraintDetails = !hasConstraints ? 'No hard constraints found' : undefined
   results.push({
     checkId: 'hard_constraints',
     passed: hasConstraints,
-    details: !hasConstraints ? 'No hard constraints found' : undefined
+    details: constraintDetails,
+    message: constraintDetails
   })
-  
+
+  // Check 8: Source references (for provenance tracking)
+  const sourceRefPattern = /\{\{source:[^}]+\}\}/gi
+  const sourceRefMatch = contentStr.match(sourceRefPattern)
+  const sourceDetails = sourceRefMatch
+    ? `Found ${sourceRefMatch.length} source reference tag(s)`
+    : undefined
+  results.push({
+    checkId: 'source_references',
+    passed: sourceRefMatch !== null,
+    details: sourceDetails,
+    message: sourceDetails
+  })
+
   return results
 }
 
 /**
+ * Re-export PromptIR type for convenience
+ */
+export type { PromptIR } from './ir.js'
+
+/**
  * Check if any error-level check failed
  */
-export function hasCriticalError(results: DeterministicCheckResult[]): boolean {
-  return results.some(r => 
-    r.checkId === 'unfilled_placeholders' || 
-    r.checkId === 'malformed_xml' || 
+export function hasCriticalError(results: CheckResult[]): boolean {
+  return results.some(r =>
+    r.checkId === 'unfilled_placeholders' ||
+    r.checkId === 'malformed_xml' ||
     r.checkId === 'hard_constraints' && !r.passed
   )
 }
@@ -208,7 +267,7 @@ export function hasCriticalError(results: DeterministicCheckResult[]): boolean {
 /**
  * Get all warnings from deterministic checks
  */
-export function getWarnings(results: DeterministicCheckResult[]): string[] {
+export function getWarnings(results: CheckResult[]): string[] {
   return results
     .filter(r => r.details && r.checkId !== 'unfilled_placeholders' && r.checkId !== 'malformed_xml')
     .map(r => r.details!)
