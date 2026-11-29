@@ -712,3 +712,85 @@ export const WEBHOOK_ERROR_TYPES = {
   WEBHOOK_NOT_FOUND: 'https://api.prompt-studio.com/errors/webhook-not-found',
   WEBHOOK_INVALID_URL: 'https://api.prompt-studio.com/errors/webhook-invalid-url'
 } as const
+
+// ============================================================================
+// API Key Management Types
+// ============================================================================
+
+/**
+ * API Key scopes
+ */
+export type ApiKeyScope = 'read' | 'write' | 'admin'
+
+/**
+ * Request to create a new API key
+ */
+export interface KeyCreateRequest {
+  /** Scopes to assign to the key */
+  scopes: ApiKeyScope[]
+  /** Optional expiration date (ISO 8601) */
+  expiresAt?: string
+  /** Optional description for the key */
+  description?: string
+}
+
+/**
+ * Response when creating a new API key
+ * Note: The rawKey is only returned once - store it securely!
+ */
+export interface KeyCreateResponse {
+  /** Unique key identifier */
+  id: string
+  /** The raw API key (only returned once!) */
+  rawKey: string
+  /** Key metadata */
+  key: {
+    id: string
+    scopes: ApiKeyScope[]
+    isActive: boolean
+    createdAt: string
+    expiresAt?: string
+    description?: string
+  }
+}
+
+/**
+ * Response for listing API keys
+ */
+export interface KeyListResponse {
+  /** List of API keys (without raw keys) */
+  keys: Array<{
+    id: string
+    scopes: ApiKeyScope[]
+    isActive: boolean
+    createdAt: string
+    expiresAt?: string
+    description?: string
+    lastUsedAt?: string
+  }>
+  /** Total count of active keys */
+  total: number
+}
+
+/**
+ * Response for deleting/revoking an API key
+ */
+export interface KeyDeleteResponse {
+  /** The revoked key ID */
+  id: string
+  /** Whether the key was successfully revoked */
+  revoked: boolean
+  /** Timestamp of revocation */
+  revokedAt: string
+}
+
+/**
+ * Error type URIs for API keys (RFC 9457)
+ */
+export const KEY_ERROR_TYPES = {
+  VALIDATION: 'https://api.prompt-studio.com/errors/key-validation',
+  AUTH: 'https://api.prompt-studio.com/errors/authentication',
+  NOT_FOUND: 'https://api.prompt-studio.com/errors/key-not-found',
+  CONFLICT: 'https://api.prompt-studio.com/errors/conflict',
+  INTERNAL: 'https://api.prompt-studio.com/errors/internal'
+} as const

@@ -1,16 +1,36 @@
 {
   "name": "@prompt-studio/api",
-  "version": "0.1.0",
+  "version": "0.1.8",
+  "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json --outDir dist",
-    "dev": "ts-node src/index.ts",
-    "start": "node dist/index.js"
+    "start": "node dist/server.js",
+    "dev": "node --watch dist/server.js",
+    "test": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/**/*.test.ts",
+    "test:integration": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/integration/*.test.ts",
+    "test:security": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/security/*.test.ts",
+    "test:load": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/load/*.test.ts",
+    "test:contract": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/contract/*.test.ts",
+    "test:phase6": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/contract/health.test.ts tests/integration/integration.test.ts tests/security/input-validation.test.ts tests/contract/rfc-9457-compliance.test.ts tests/integration/rate-limiting.test.ts tests/integration/sse-streaming.test.ts",
+    "test:watch": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --watch tests/**/*.test.ts",
+    "test:health": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/contract/health.test.ts",
+    "test:endpoints": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/endpoint-tests/*.test.ts"
   },
   "dependencies": {
     "@prompt-studio/core": "file:../core",
-    "@prompt-studio/pipeline": "file:../pipeline"
+    "@prompt-studio/pipeline": "file:../pipeline",
+    "@prompt-studio/storage": "file:../storage",
+    "express": "^4.21.0",
+    "helmet": "^7.1.0",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.0.0",
+    "ajv": "^8.20.0",
+    "typescript": "^5.4.0"
   }
 }

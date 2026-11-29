@@ -47,7 +47,12 @@ import type {
   TestRunRequest,
   TestRunResponse,
   TestRunListResponse,
-  TestRunUpdateRequest
+  TestRunUpdateRequest,
+  KeyCreateRequest,
+  KeyCreateResponse,
+  KeyListResponse,
+  KeyDeleteResponse,
+  ApiKeyScope
 } from './types.js'
 import { createJSONRepository, type PromptFilters } from '@prompt-studio/storage'
 import {
@@ -73,6 +78,7 @@ import {
   deleteWebhookHandler,
   getWebhookDeliveriesHandler
 } from './webhooks/index.js'
+import { generateApiKey, keyRepository, hasScopeFromArray } from './keys.js'
 
 // ============================================================================
 // Webhook Manager Instance
@@ -172,6 +178,175 @@ app.get('/health', (req: Request, res: Response) => {
     apiPath: API_BASE_PATH,
     requestId
   })
+})
+
+// ============================================================================
+// API Key Management Endpoints
+// ============================================================================
+
+/**
+ * POST /v1/keys - Create a new API key
+ * Requires admin scope
+ */
+app.post(`${API_BASE_PATH}/keys`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const requestId = (req as any).id || randomUUID()
+    const auth = (req as any).auth as { apiKey: { scopes: ApiKeyScope[] }; isAuthenticated: boolean }
+    
+    // Check admin scope
+    if (!auth?.isAuthenticated || !hasScopeFromArray(auth.apiKey.scopes, 'admin')) {
+      sendError(res, 403, ERROR_TYPES.AUTH, 'Forbidden', {
+        detail: 'Admin scope required to create API keys'
+      })
+      return
+    }
+
+    const { scopes, expiresAt, description } = req.body as KeyCreateRequest
+
+    // Validate scopes
+    if (!scopes || !Array.isArray(scopes) || scopes.length === 0) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Validation Error', {
+        detail: 'At least one scope is required'
+      })
+      return
+    }
+
+    // Validate each scope
+    const validScopes: ApiKeyScope[] = ['read', 'write', 'admin']
+    for (const scope of scopes) {
+      if (!validScopes.includes(scope)) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, 'Validation Error', {
+          detail: `Invalid scope: ${scope}. Valid scopes: ${validScopes.join(', ')}`
+        })
+        return
+      }
+    }
+
+    // Validate expiresAt if provided
+    if (expiresAt) {
+      const expDate = new Date(expiresAt)
+      if (isNaN(expDate.getTime())) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, 'Validation Error', {
+          detail: 'Invalid expiresAt format. Use ISO 8601 date string.'
+        })
+        return
+      }
+    }
+
+    const result = generateApiKey(scopes)
+    
+    // Store additional metadata
+    const key = keyRepository.get(result.id)
+    if (key) {
+      // Add custom properties to the stored key
+      ;(key as any).expiresAt = expiresAt
+      ;(key as any).description = description
+    }
+
+    const response: KeyCreateResponse = {
+      id: result.id,
+      rawKey: result.rawKey,
+      key: {
+        id: result.id,
+        scopes: result.apiKey.scopes,
+        isActive: result.apiKey.isActive,
+        createdAt: result.apiKey.createdAt,
+        expiresAt,
+        description
+      }
+    }
+
+    res.setHeader('X-Request-ID', requestId)
+    res.status(201).json(response)
+  } catch (err) {
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Internal Server Error')
+  }
+})
+
+/**
+ * GET /v1/keys - List all API keys (admin only)
+ */
+app.get(`${API_BASE_PATH}/keys`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const requestId = (req as any).id || randomUUID()
+    const auth = (req as any).auth as { apiKey: { scopes: ApiKeyScope[] }; isAuthenticated: boolean }
+    
+    // Check admin scope
+    if (!auth?.isAuthenticated || !hasScopeFromArray(auth.apiKey.scopes, 'admin')) {
+      sendError(res, 403, ERROR_TYPES.AUTH, 'Forbidden', {
+        detail: 'Admin scope required to list API keys'
+      })
+      return
+    }
+
+    const keys = keyRepository.listAll()
+    
+    const response: KeyListResponse = {
+      keys: keys.map(k => ({
+        id: k.id,
+        scopes: k.scopes,
+        isActive: k.isActive,
+        createdAt: k.createdAt,
+        expiresAt: (k as any).expiresAt,
+        description: (k as any).description,
+        lastUsedAt: (k as any).lastUsedAt
+      })),
+      total: keys.length
+    }
+
+    res.setHeader('X-Request-ID', requestId)
+    res.json(response)
+  } catch (err) {
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Internal Server Error')
+  }
+})
+
+/**
+ * DELETE /v1/keys/:id - Revoke an API key (admin only)
+ */
+app.delete(`${API_BASE_PATH}/keys/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const requestId = (req as any).id || randomUUID()
+    const auth = (req as any).auth as { apiKey: { scopes: ApiKeyScope[]; id: string }; isAuthenticated: boolean }
+    
+    // Check admin scope
+    if (!auth?.isAuthenticated || !hasScopeFromArray(auth.apiKey.scopes, 'admin')) {
+      sendError(res, 403, ERROR_TYPES.AUTH, 'Forbidden', {
+        detail: 'Admin scope required to revoke API keys'
+      })
+      return
+    }
+
+    const { id } = req.params
+
+    // Prevent self-revocation
+    if (auth.apiKey.id === id) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Validation Error', {
+        detail: 'Cannot revoke your own API key'
+      })
+      return
+    }
+
+    const revoked = keyRepository.revoke(id)
+
+    const response: KeyDeleteResponse = {
+      id,
+      revoked,
+      revokedAt: new Date().toISOString()
+    }
+
+    if (!revoked) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Not Found', {
+        detail: `API key not found: ${id}`
+      })
+      return
+    }
+
+    res.setHeader('X-Request-ID', requestId)
+    res.json(response)
+  } catch (err) {
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Internal Server Error')
+  }
 })
 
 // Initialize pipeline

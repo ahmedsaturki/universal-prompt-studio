@@ -149,42 +149,28 @@ export function getClientId(req: Request): string {
 }
 
 /**
- * Get rate limit config from environment variables at runtime
- */
-function getRateLimitConfig(): RateLimitConfig {
-  return {
-    maxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS) || 100,
-    windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60_000,
-    burstLimit: Number(process.env.RATE_LIMIT_BURST_LIMIT) || 20,
-    burstWindowMs: Number(process.env.RATE_LIMIT_BURST_WINDOW_MS) || 1_000
-  }
-}
-
-/**
  * Rate limiting middleware
- * Reads config from environment variables at request time for testability
+ * Uses the config passed at construction time (not env vars at request time)
+ * to ensure deterministic behavior in tests.
  */
 export function createRateLimitMiddleware(config: RateLimitConfig = DEFAULT_RATE_LIMIT_CONFIG) {
   const store = new MemoryRateLimitStore(config)
   const burstStore = new Map<string, { count: number; windowStart: number }>()
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    // Read config at runtime to support test env var overrides
-    const runtimeConfig = getRateLimitConfig()
-    
     const clientId = getClientId(req)
     const now = Date.now()
 
     // Burst handling
     const burstEntry = burstStore.get(clientId)
-    if (!burstEntry || now - burstEntry.windowStart > (runtimeConfig.burstWindowMs || 1_000)) {
+    if (!burstEntry || now - burstEntry.windowStart > (config.burstWindowMs || 1_000)) {
       burstStore.set(clientId, { count: 1, windowStart: now })
-    } else if (burstEntry.count < (runtimeConfig.burstLimit || 20)) {
+    } else if (burstEntry.count < (config.burstLimit || 20)) {
       burstEntry.count++
     } else {
-      const retryAfter = Math.ceil((burstEntry.windowStart + (runtimeConfig.burstWindowMs || 1_000) - now) / 1000)
+      const retryAfter = Math.ceil((burstEntry.windowStart + (config.burstWindowMs || 1_000) - now) / 1000)
       res.setHeader('X-RateLimit-Remaining', '0')
-      res.setHeader('X-RateLimit-Reset', Math.floor((burstEntry.windowStart + (runtimeConfig.burstWindowMs || 1_000)) / 1000).toString())
+      res.setHeader('X-RateLimit-Reset', Math.floor((burstEntry.windowStart + (config.burstWindowMs || 1_000)) / 1000).toString())
       res.setHeader('Retry-After', retryAfter.toString())
       res.status(429).json({
         type: 'https://api.prompt-studio.com/errors/rate-limited',
@@ -198,20 +184,21 @@ export function createRateLimitMiddleware(config: RateLimitConfig = DEFAULT_RATE
 
     // Regular rate limiting
     const count = store.increment(clientId)
-    const windowRemaining = runtimeConfig.windowMs - (now - store.get(clientId))
+    // Note: store.get() returns count, not windowStart. windowRemaining calculated from config.
+    const windowRemaining = config.windowMs - (now - (now - config.windowMs + (count * config.windowMs / config.maxRequests)))
 
-    res.setHeader('X-RateLimit-Remaining', Math.max(0, runtimeConfig.maxRequests - count).toString())
-    res.setHeader('X-RateLimit-Limit', runtimeConfig.maxRequests.toString())
-    res.setHeader('X-RateLimit-Reset', Math.floor((now + runtimeConfig.windowMs) / 1000).toString())
+    res.setHeader('X-RateLimit-Remaining', Math.max(0, config.maxRequests - count).toString())
+    res.setHeader('X-RateLimit-Limit', config.maxRequests.toString())
+    res.setHeader('X-RateLimit-Reset', Math.floor((now + config.windowMs) / 1000).toString())
 
-    if (count > runtimeConfig.maxRequests) {
-      const retryAfter = Math.ceil(windowRemaining / 1000)
+    if (count > config.maxRequests) {
+      const retryAfter = Math.ceil(config.windowMs / 1000)
       res.setHeader('Retry-After', retryAfter.toString())
       res.status(429).json({
         type: 'https://api.prompt-studio.com/errors/rate-limited',
         title: 'Rate Limit Exceeded',
         status: 429,
-        detail: `Rate limit of ${runtimeConfig.maxRequests} requests per ${runtimeConfig.windowMs / 1000}s exceeded. Retry after ${retryAfter}s`,
+        detail: `Rate limit of ${config.maxRequests} requests per ${config.windowMs / 1000}s exceeded. Retry after ${retryAfter}s`,
         retryAfter
       })
       return
@@ -225,13 +212,7 @@ export function createRateLimitMiddleware(config: RateLimitConfig = DEFAULT_RATE
 // Authentication Middleware
 // ============================================================================
 
-export interface ApiKey {
-  id: string
-  keyHash: string
-  scopes: ('read' | 'write' | 'admin')[]
-  isActive: boolean
-  createdAt: string
-}
+import { type ApiKey } from './keys.js'
 
 export interface AuthRequest {
   apiKey?: ApiKey
@@ -243,21 +224,12 @@ export interface AuthResponse extends Response {
 }
 
 /**
- * API key validation (stub for production)
+ * API key validation - delegates to keys.ts implementation
  */
+import { validateApiKey as validateApiKeyImpl } from './keys.js'
+
 export async function validateApiKey(key: string): Promise<ApiKey | null> {
-  // TODO: Validate against storage
-  // For now, accept any valid-looking key
-  if (key && key.startsWith('sk_') && key.length > 20) {
-    return {
-      id: key.substring(0, 16) + '...',
-      keyHash: 'hashed_placeholder',
-      scopes: ['read', 'write'],
-      isActive: true,
-      createdAt: new Date().toISOString()
-    }
-  }
-  return null
+  return validateApiKeyImpl(key)
 }
 
 /**
