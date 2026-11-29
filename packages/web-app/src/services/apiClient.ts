@@ -333,7 +333,7 @@ class APIClient {
     })
   }
 
-  async refine(ir: unknown, feedback: string): Promise<CompileResult> {
+  async refine(ir: unknown, feedback: string): Promise<{ ir: unknown; feedback: string; results: Array<{ stage: string; success: boolean; durationMs: number; error?: string }>; traceId: string; requestId?: string }> {
     return this.request('/refine', {
       method: 'POST',
       body: JSON.stringify({ ir, feedback })
