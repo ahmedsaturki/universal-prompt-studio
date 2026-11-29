@@ -4,13 +4,14 @@
  * Stage contracts and pipeline orchestration types.
  */
 
-import type { 
-  PromptIR, 
-  StageInput, 
-  StageOutput, 
+import type {
+  PromptIR,
+  StageInput,
+  StageOutput,
   Assumption,
-  CritiquableContent
+  ModelProviderAdapter
 } from '@prompt-studio/core'
+import type { ModelRoute } from '@prompt-studio/core'
 
 // ============================================================================
 // Stage Identifiers
@@ -65,30 +66,39 @@ export interface StageResult {
 export interface PipelineContext {
   /** Unique trace ID for this pipeline run */
   traceId: string
-  
+
   /** Input language detected */
   inputLanguage: string
-  
+
   /** Output language (may differ from input) */
   outputLanguage: string
-  
+
   /** Mode: 'quick' or 'guided' */
   mode: 'quick' | 'guided'
-  
+
   /** Blocking questions asked in guided mode */
   blockingQuestions: BlockingQuestion[]
-  
+
   /** User-provided overrides */
   overrides: Record<string, unknown>
-  
+
   /** Cost budget in cents */
   costBudget?: number
-  
+
   /** Total tokens used so far */
   tokensUsed?: {
     input: number
     output: number
   }
+
+  /** Raw input text (for evaluation/testing) */
+  rawInput?: string
+
+  /** Model provider adapter for LLM-backed stages */
+  adapter?: ModelProviderAdapter
+
+  /** Model routing configuration for LLM-backed stages */
+  modelRouting?: ModelRoutingConfig
 }
 
 export interface BlockingQuestion {
@@ -167,11 +177,6 @@ export interface ModelRoutingConfig {
   refine: ModelRoute
 }
 
-export interface ModelRoute {
-  provider: string
-  model: string
-}
-
 // ============================================================================
 // Critiqueable Content
 // ============================================================================
@@ -179,13 +184,77 @@ export interface ModelRoute {
 export interface CritiquableContent {
   /** The content to critique */
   content: string
-  
+
   /** Target the content is for */
   targetId: string
-  
+
   /** Intent ledger for context */
   intent: Record<string, unknown>
-  
+
   /** Language of content */
   language: string
 }
+
+// ============================================================================
+// Pipeline Progress Events (SSE bridge)
+// ============================================================================
+
+/**
+ * Emitted by the pipeline runner as stages execute.
+ *
+ * The pipeline package intentionally does NOT depend on the API package, so
+ * this is a framework-agnostic event contract. The API layer (or any consumer)
+ * wires these up to its SSE/webhook transport by providing an `onEvent` callback.
+ */
+export type PipelineProgressEventType =
+  | 'stage_start'
+  | 'stage_progress'
+  | 'stage_complete'
+  | 'compilation'
+  | 'error'
+  | 'done'
+
+/**
+ * Payload describing a single pipeline progress event.
+ */
+export interface PipelineProgressEvent {
+  /** Event type */
+  type: PipelineProgressEventType
+  /** Trace ID for the run */
+  traceId: string
+  /** Stage being processed */
+  stage?: StageId
+  /** Zero-based index of the stage */
+  stageIndex?: number
+  /** Total number of stages in the run */
+  totalStages?: number
+  /** Progress 0-100 */
+  progress?: number
+  /** Human-readable progress message */
+  message?: string
+  /** Error message (for 'error' events) */
+  error?: string
+  /** Optional payload carried by the event */
+  result?: unknown
+  /** ISO-8601 timestamp */
+  timestamp: string
+}
+
+/**
+ * Optional callback invoked by the pipeline runner as stages progress.
+ */
+export type PipelineProgressListener = (event: PipelineProgressEvent) => void
+
+// ============================================================================
+// Cache Utilities
+// ============================================================================
+
+/**
+ * Creates a cache key for a stage execution
+ */
+export function createCacheKey(stageId: StageId, ir: PromptIR, language: string): string {
+  const contentHash = ir.sourceHash
+  const targetHash = ir.target.id
+  return `${stageId}:${contentHash}:${targetHash}:${language}`
+}
+

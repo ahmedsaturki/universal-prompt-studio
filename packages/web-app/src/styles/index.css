@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: theme('fontFamily.sans').join(', ');
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* RTL support */
+  [dir='rtl'] {
+    text-align: right;
+  }
+
+  [dir='rtl'] * {
+    direction: rtl;
+  }
+
+  /* Focus styles for accessibility */
+  .focus-visible {
+    outline: 2px solid theme('colors.primary.500');
+    outline-offset: 2px;
+  }
+
+  /* Scrollbar styles */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: theme('colors.secondary.100');
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: theme('colors.secondary.300');
+    border-radius: 4px;
+  }
+}
+
+@layer utilities {
+  .aria-hidden[aria-hidden='true'] {
+    display: none;
+    visibility: hidden;
+  }
+}

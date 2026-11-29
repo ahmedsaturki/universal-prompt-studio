@@ -2,4 +2,4 @@
  * @prompt-studio/shared - Shared utilities
  */
 
-export * from './redaction'
+export * from './redaction.js'

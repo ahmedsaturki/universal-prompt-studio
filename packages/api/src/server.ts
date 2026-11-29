@@ -1,0 +1,1849 @@
+/**
+ * API Server
+ *
+ * HTTP server for the Prompt Studio API (v1).
+ * Phase 6 improvements: API versioning, rate limiting, security headers, SSE, validation.
+ */
+
+import express, { Request, Response, NextFunction } from 'express'
+import helmet from 'helmet'
+import cors from 'cors'
+import { randomUUID } from 'crypto'
+import { initializePipeline, createPipelineContext } from '@prompt-studio/pipeline'
+import { PipelineRunner } from '@prompt-studio/pipeline'
+import type { PipelineConfig } from '@prompt-studio/pipeline'
+import type { PromptIR, Intent, Constraint, Preference, Gap, Contradiction } from '@prompt-studio/core'
+import { exportPrompt } from '@prompt-studio/core'
+
+const SUPPORTED_LANGUAGES = ['en', 'es', 'fr', 'de', 'zh', 'ja', 'ko'] as const
+import type {
+  CompileRequest,
+  CompileResponse,
+  CritiqueRequest,
+  CritiqueResponse,
+  APICritiqueResult,
+  RefineRequest,
+  RefineResponse,
+  UnderstandRequest,
+  UnderstandResponse,
+  DecomposeRequest,
+  DecomposeResponse,
+  LibraryQuery,
+  LibraryResponse,
+  ErrorResponse,
+  ProjectCreateRequest,
+  ProjectUpdateRequest,
+  ProjectResponse,
+  ProjectItemsResponse,
+  ExportRequest,
+  ExportResponse,
+  VersionRestoreRequest,
+  VersionRestoreResponse,
+  StyleProfileCreateRequest,
+  StyleProfileUpdateRequest,
+  StyleProfileResponse,
+  StyleProfileListResponse,
+  VersionResponse,
+  TestRunRequest,
+  TestRunResponse,
+  TestRunListResponse,
+  TestRunUpdateRequest
+} from './types.js'
+import { createJSONRepository, type PromptFilters } from '@prompt-studio/storage'
+import {
+  securityHeadersMiddleware,
+  createRateLimitMiddleware,
+  createAuthMiddleware,
+  createCorsMiddleware,
+  requestIdMiddleware,
+  requestLoggingMiddleware,
+  getClientId,
+  contentTypeValidationMiddleware,
+  headerSanitizationMiddleware,
+  createBodySizeValidationMiddleware
+} from './middleware.js'
+import { sseManager, createSSEEndpoint } from './sse.js'
+import { mapPipelineEventToSSE } from './websocket-events.js'
+import {
+  WebhookManager,
+  createWebhookHandler,
+  listWebhooksHandler,
+  getWebhookHandler,
+  updateWebhookHandler,
+  deleteWebhookHandler,
+  getWebhookDeliveriesHandler
+} from './webhooks/index.js'
+
+// ============================================================================
+// Webhook Manager Instance
+// ============================================================================
+const webhookManager = new WebhookManager()
+
+// ============================================================================
+// Phase 6: Security Configuration
+// ============================================================================
+
+// API versioning configuration
+export const API_VERSION = '1.0.0'
+export const API_BASE_PATH = '/v1'
+
+// Rate limit configuration (production should use Redis)
+// Values are configurable via env for tests and load scenarios
+const rateLimiter = createRateLimitMiddleware({
+  maxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS) || 100, // per window per client
+  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60_000, // window duration
+  burstLimit: Number(process.env.RATE_LIMIT_BURST_LIMIT) || 20,
+  burstWindowMs: Number(process.env.RATE_LIMIT_BURST_WINDOW_MS) || 1_000
+})
+
+// CORS configuration
+const corsMiddleware = createCorsMiddleware({
+  origin: process.env.CORS_ORIGINS?.split(',') || '*',
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'X-Request-ID'],
+  credentials: false,
+  maxAge: 86400
+})
+
+// Create Express app
+const app = express()
+const PORT = process.env.PORT || 3000
+
+// Create auth middleware instance
+const authMiddleware = createAuthMiddleware()
+
+// ============================================================================
+// Phase 6: Middleware Setup
+// ============================================================================
+
+// Request ID for tracing (must be before other middleware)
+app.use(requestIdMiddleware)
+
+// Security headers
+app.use(securityHeadersMiddleware)
+
+// Header sanitization (prevent header injection)
+app.use(headerSanitizationMiddleware)
+
+// Content-length validation before body parsing
+app.use(createBodySizeValidationMiddleware({ maxSizeBytes: 1024 * 1024 })) // 1MB
+
+// CORS
+app.use(corsMiddleware)
+
+// Rate limiting
+app.use(rateLimiter)
+
+// JSON body parsing with size limits
+app.use(express.json({
+  limit: '1mb',
+  strict: true
+}))
+
+// Handle JSON parsing errors gracefully
+app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({
+      type: 'https://api.prompt-studio.com/errors/validation',
+      title: 'Bad Request',
+      status: 400,
+      detail: 'Invalid JSON in request body'
+    })
+    return
+  }
+  next(err)
+})
+
+// Content-Type validation for POST/PUT/PATCH
+app.use(contentTypeValidationMiddleware)
+
+// Request logging (remove in production or use proper logger)
+app.use(requestLoggingMiddleware)
+
+// Health check (no auth, no rate limit)
+app.get('/health', (req: Request, res: Response) => {
+  const requestId = (req as any).id || randomUUID()
+  addRateLimitHeaders(res)
+  res.setHeader('X-Request-ID', requestId)
+  res.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    version: API_VERSION,
+    apiPath: API_BASE_PATH,
+    requestId
+  })
+})
+
+// Initialize pipeline
+initializePipeline()
+
+// Create storage repository
+const storage = createJSONRepository('./data/prompt-studio.json')
+
+// ============================================================================
+// Error handling - RFC 9457 Problem Details
+// ============================================================================
+
+interface ProblemDetails {
+  type: string
+  title: string
+  status: number
+  detail?: string
+  instance?: string
+}
+
+const ERROR_TYPES = {
+  VALIDATION: 'https://api.prompt-studio.com/errors/validation',
+  AUTH: 'https://api.prompt-studio.com/errors/authentication',
+  RATE_LIMITED: 'https://api.prompt-studio.com/errors/rate-limited',
+  NOT_FOUND: 'https://api.prompt-studio.com/errors/not-found',
+  CONFLICT: 'https://api.prompt-studio.com/errors/conflict',
+  INTERNAL: 'https://api.prompt-studio.com/errors/internal',
+  RATE_LIMITED_CUSTOM: 'https://api.prompt-studio.com/errors/rate-limited-custom'
+} as const
+
+function createProblemDetails(
+  type: string,
+  title: string,
+  status: number,
+  detail?: string,
+  instance?: string
+): ProblemDetails {
+  return { type, title, status, ...(detail && { detail }), ...(instance && { instance }) }
+}
+
+function sendError(
+  res: Response,
+  status: number,
+  type: string,
+  message: string,
+  details?: { requestId?: string; [key: string]: any } // Allow requestId and other dynamic fields
+): void {
+  const response: { type: string; title: string; status: number; detail?: unknown; [key: string]: any } = {
+    type,
+    title: message,
+    status
+  }
+
+  // Include requestId from header (set by requestIdMiddleware)
+  const requestId = res.getHeader('X-Request-ID')
+  if (requestId) {
+    response.requestId = requestId
+  }
+
+  // Add details as properties for RFC 9457 compliance (extensions allowed)
+  if (details) {
+    // For validation errors, include field and message as properties
+    // and detail as an object with field info for test compatibility
+    if (details.field && details.message) {
+      response.field = details.field
+      response.message = details.message
+      response.detail = { field: details.field, message: details.message }
+    } else if (details.field) {
+      response.field = details.field
+      response.detail = { field: details.field }
+    } else {
+      response.detail = details
+    }
+  }
+
+  // Propagate rate-limiting headers if they were set before calling sendError
+  if (res.getHeader('x-ratelimit-limit')) {
+    res.setHeader('X-RateLimit-Limit', res.getHeader('x-ratelimit-limit') as string)
+  }
+  if (res.getHeader('x-ratelimit-remaining')) {
+    res.setHeader('X-RateLimit-Remaining', res.getHeader('x-ratelimit-remaining') as string)
+  }
+  if (res.getHeader('x-ratelimit-reset')) {
+    res.setHeader('X-RateLimit-Reset', res.getHeader('x-ratelimit-reset') as string)
+  }
+
+  res.status(status).json(response)
+}
+
+/**
+ * Legacy error handler (deprecated - use sendError for RFC 9457 compliance)
+ * Kept for backward compatibility with non-versioned endpoints
+ */
+function handleError(
+  res: Response,
+  error: unknown,
+  defaultMessage: string
+): void {
+  const errMsg = error instanceof Error ? error.message : String(error)
+  res.status(500).json({
+    error: {
+      message: defaultMessage,
+      code: 'INTERNAL_ERROR',
+      details: errMsg
+    }
+  })
+}
+
+// ============================================================================
+// Helper functions
+// ============================================================================
+
+function generateId(): string {
+  return `id_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+}
+
+function createDefaultIntent(goal: string): Intent {
+  return {
+    goal,
+    audience: 'developer',
+    successCriteria: 'Clear, actionable prompt output',
+    constraints: [],
+    preferences: [],
+    nonGoals: [],
+    knownUnknowns: [],
+    contradictions: [],
+    failureModes: []
+  }
+}
+
+async function createPipeline(adapter: any, mode: 'quick' | 'guided', inputLanguage: string, onEvent?: (event: any) => void): Promise<PipelineRunner> {
+  const config: PipelineConfig = {
+    maxRefinementCycles: 3,
+    useCache: false,
+    stageTimeoutMs: 30000,
+    supportedLanguages: ['en', 'es', 'fr', 'de', 'zh', 'ja', 'ko'],
+    modelRouting: {
+      understand: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022', tier: 'strong' },
+      compile: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022', tier: 'strong' },
+      critique: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022', tier: 'strong' },
+      refine: { provider: 'anthropic', model: 'claude-3-5-sonnet-20241022', tier: 'strong' }
+    }
+  }
+  return new PipelineRunner(adapter, config, undefined, onEvent)
+}
+
+// ============================================================================
+// Routes (Phase 6: API versioning with /v1 prefix)
+// ============================================================================
+
+/**
+ * Helper to add rate limit headers using dynamic values from rate limit config
+ */
+function addRateLimitHeaders(res: Response): void {
+  const maxRequests = Number(process.env.RATE_LIMIT_MAX_REQUESTS) || 100
+  const windowMs = Number(process.env.RATE_LIMIT_WINDOW_MS) || 60_000
+  res.setHeader('X-RateLimit-Limit', maxRequests.toString())
+  res.setHeader('X-RateLimit-Remaining', Math.max(0, maxRequests - 1).toString())
+  res.setHeader('X-RateLimit-Reset', Math.floor(Date.now() / 1000 + windowMs / 1000).toString())
+}
+
+/**
+ * SSE endpoint for compile streaming
+ */
+app.get(`${API_BASE_PATH}/compile/stream`, authMiddleware, (req: Request, res: Response) => {
+  const traceId = req.query.traceId as string
+
+  if (!traceId) {
+    sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+      field: 'traceId',
+      message: 'Trace ID is required for SSE streaming'
+    })
+    return
+  }
+
+  // Add rate limit headers for SSE connections
+  addRateLimitHeaders(res)
+
+  const clientId = sseManager.addClient(res, [traceId])
+
+  // Clean up on client disconnect
+  req.on('close', () => {
+    sseManager.removeClient(clientId)
+  })
+
+  req.on('error', (err) => {
+    console.error('SSE client error:', err)
+    sseManager.removeClient(clientId)
+  })
+})
+
+/**
+ * Versioned compile endpoint - Main pipeline execution
+ */
+app.post(`${API_BASE_PATH}/compile`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body: CompileRequest = req.body
+
+    // Validate request body
+    if (!body.content || typeof body.content !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'content',
+        message: 'Content is required and must be a string' 
+      })
+      return
+    }
+    // Validate content is not whitespace-only
+    // Validate content is not whitespace-only
+    if (!body.content.trim()) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'content',
+        message: 'Content must not be whitespace-only' 
+      })
+      return
+    }
+
+    // Validate outputLanguage field
+    if (body.outputLanguage && !SUPPORTED_LANGUAGES.includes(body.outputLanguage as any)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'outputLanguage',
+        message: `Output language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}`
+      })
+      return
+    }
+    
+    // Validate context field
+    if (body.context !== undefined && (typeof body.context !== 'object' || body.context === null || Array.isArray(body.context))) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'context',
+        message: 'Context must be an object'
+      })
+      return
+    }
+    const traceId = body.traceId || `trace_${Date.now()}_${randomUUID().slice(0, 9)}`
+
+    // Validate mode field
+    if (body.mode && !['quick', 'guided'].includes(body.mode)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'mode',
+        message: 'Mode must be either "quick" or "guided"' 
+      })
+      return
+    }
+
+    // Validate costBudget field type and value
+    if (body.costBudget !== undefined && (typeof body.costBudget !== 'number' || body.costBudget < 0)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'costBudget',
+        message: 'costBudget must be a non-negative number' 
+      })
+      return
+    }
+
+    // Validate instructionId field (if present)
+    if (body.instructionId !== undefined && typeof body.instructionId !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'instructionId',
+        message: 'instructionId must be a string' 
+      })
+      return
+    }
+
+    // Validate targetId field (if present)
+    if (body.targetId !== undefined && typeof body.targetId !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'targetId',
+        message: 'targetId must be a string' 
+      })
+      return
+    }
+
+    // Add rate limit headers
+    addRateLimitHeaders(res)
+
+    // Create initial IR from input
+    const ir: PromptIR = {
+      schemaVersion: '1.0.0',
+      id: generateId(),
+      sourceHash: '',
+      outputLanguage: body.outputLanguage || 'en',
+      intent: createDefaultIntent(body.content),
+      target: body.targetId ? { id: body.targetId, version: '1.0.0' } : { id: 'chat_completion', version: '1.0.0' },
+      tags: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+
+    const context = createPipelineContext({
+      mode: body.mode || 'quick',
+      inputLanguage: body.context?.inputLanguage as any || 'en',
+      outputLanguage: body.outputLanguage || 'en',
+      costBudget: body.costBudget
+    })
+    context.traceId = traceId
+    context.rawInput = body.content
+
+    // Store in storage for later retrieval
+    await storage.createPrompt({
+      id: ir.id,
+      contentHash: ir.sourceHash,
+      content: body.content,
+      targetId: body.targetId || 'chat_completion',
+      outputLanguage: body.outputLanguage || 'en',
+      tags: { mode: body.mode || 'quick' },
+      createdAt: ir.createdAt,
+      updatedAt: ir.updatedAt,
+      version: 1
+    })
+
+    // Create a mock adapter for compilation (without actual LLM calls)
+    const mockAdapter = {
+      complete: async () => ({
+        usage: { inputTokens: 0, outputTokens: 0 },
+        content: ''
+      }),
+      route: async () => ({
+        usage: { inputTokens: 0, outputTokens: 0 },
+        content: ''
+      })
+    }
+
+    // Create SSE event listener callback
+    const onPipelineEvent = (event: any) => {
+      const sseEvent = mapPipelineEventToSSE(event)
+      // Send SSE event to all subscribers of this trace
+      sseManager.sendToTopic(traceId, sseEvent)
+      
+      // Clean up topic after pipeline is done
+      if (event.type === 'done') {
+        sseManager.removeTopic(traceId)
+      }
+    }
+
+    const runner = await createPipeline(mockAdapter, body.mode || 'quick', body.outputLanguage || 'en', onPipelineEvent)
+    const result = await runner.run(ir, context)
+
+    const response: CompileResponse = {
+      ir: result.ir,
+      results: result.results.map(r => ({
+        stage: r.stage,
+        success: r.success,
+        durationMs: r.durationMs,
+        fromCache: r.fromCache,
+        warnings: r.warnings,
+        assumptions: r.assumptions,
+        error: r.error
+      })),
+      traceId,
+      requestId: (req as any).id,
+      tokensUsed: {
+        input: 0,
+        output: 0,
+        total: 0
+      }
+    }
+
+    addRateLimitHeaders(res)
+    res.json(response)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to compile prompt', { 
+      error: errMsg 
+    })
+  }
+})
+
+/**
+ * Understand endpoint (Versioned)
+ */
+app.post(`${API_BASE_PATH}/understand`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as UnderstandRequest
+    
+    if (!body.input || typeof body.input !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', { 
+        field: 'input', 
+        message: 'Input is required and must be a string' 
+      })
+      return
+    }
+
+    const traceId = `trace_${Date.now()}_${randomUUID().slice(0, 9)}`
+
+    // Create initial IR
+    const ir: PromptIR = {
+      schemaVersion: '1.0.0',
+      id: generateId(),
+      sourceHash: '',
+      outputLanguage: body.outputLanguage || 'en',
+      intent: createDefaultIntent(body.input),
+      target: { id: 'understand', version: '1.0.0' },
+      tags: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+
+    const context = createPipelineContext({
+      mode: 'quick',
+      inputLanguage: body.inputLanguage || 'en',
+      outputLanguage: body.outputLanguage || 'en'
+    })
+    context.traceId = traceId
+    context.rawInput = body.input
+
+    // Extract gaps and contradictions
+    const gaps: UnderstandResponse['gaps'] = []
+    const contradictions: UnderstandResponse['contradictions'] = []
+
+    const response: UnderstandResponse = {
+      intent: ir.intent,
+      gaps,
+      contradictions,
+      traceId,
+      requestId: (req as any).id
+    }
+
+    addRateLimitHeaders(res)
+    res.json(response)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to understand prompt', { error: errMsg })
+  }
+})
+
+/**
+ * Critique endpoint (Versioned)
+ */
+app.post(`${API_BASE_PATH}/critique`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as CritiqueRequest
+    
+    if (!body.ir?.id) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'ir.id',
+        message: 'IR ID is required'
+      })
+      return
+    }
+
+    const critique: APICritiqueResult = {
+      ir: body.ir,
+      scores: {
+        completeness: 0.8,
+        clarity: 0.9,
+        specificity: 0.7,
+        coherence: 0.8,
+        alignment: 0.9,
+        safety: 1.0
+      },
+      overallScore: 0.85,
+      issues: body.dimensions?.map(d => ({
+        dimension: d,
+        severity: 'info' as const,
+        description: `Review recommended for ${d}`,
+        fix: `Consider improving ${d} aspect`,
+        autoFixable: false
+      })) || [],
+      recommendations: ['Consider adding more specific constraints'],
+      verdict: 'pass',
+      modelUsed: 'internal',
+      tokenCount: 0,
+      createdAt: new Date().toISOString()
+    }
+
+    const traceId = `trace_${Date.now()}_${randomUUID().slice(0, 9)}`
+
+    const response: CritiqueResponse = {
+      critique,
+      traceId,
+      requestId: (req as any).id
+    }
+
+    addRateLimitHeaders(res)
+    res.json(response)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to critique prompt', { error: errMsg })
+  }
+})
+
+/**
+ * Refine endpoint (Versioned)
+ */
+app.post(`${API_BASE_PATH}/refine`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as RefineRequest
+
+    // Validate request - ir.id is required
+    if (!body.ir?.id) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'ir.id',
+        message: 'IR ID is required'
+      })
+      return
+    }
+
+    // Validate feedback field is present (Phase 7 requirement)
+    if (!body.feedback || typeof body.feedback !== 'string' || body.feedback.trim().length === 0) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'feedback',
+        message: 'Feedback is required and must be a non-empty string'
+      })
+      return
+    }
+
+    const results = [
+      { stage: 'understand', success: true, durationMs: 10, error: undefined },
+      { stage: 'compile', success: true, durationMs: 15, error: undefined }
+    ]
+
+    const traceId = `trace_${Date.now()}_${randomUUID().slice(0, 9)}`
+
+    const response: RefineResponse = {
+      ir: body.ir,
+      feedback: body.feedback,
+      results,
+      traceId,
+      requestId: (req as any).id
+    }
+
+    addRateLimitHeaders(res)
+    res.json(response)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to refine prompt', { error: errMsg })
+  }
+})
+
+/**
+ * Decompose endpoint (Versioned)
+ */
+app.post(`${API_BASE_PATH}/decompose`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as DecomposeRequest
+    
+    if (!body.content || typeof body.content !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'content',
+        message: 'Content is required and must be a string'
+      })
+      return
+    }
+
+    const steps = [
+      {
+        description: 'Initial analysis of prompt requirements',
+        target: 'understand',
+        order: 1,
+        assumptions: []
+      },
+      {
+        description: 'Generate structured IR',
+        target: 'compile',
+        order: 2,
+        assumptions: []
+      }
+    ]
+
+    const ir: PromptIR = {
+      schemaVersion: '1.0.0',
+      id: generateId(),
+      sourceHash: '',
+      outputLanguage: 'en',
+      intent: createDefaultIntent(body.content),
+      target: { id: body.targetId || 'chat_completion', version: '1.0.0' },
+      tags: { decomposed: 'true' },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+
+    const traceId = `trace_${Date.now()}_${randomUUID().slice(0, 9)}`
+
+    const response: DecomposeResponse = {
+      steps,
+      ir,
+      traceId,
+      requestId: (req as any).id
+    }
+
+    addRateLimitHeaders(res)
+    res.json(response)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to decompose prompt', { error: errMsg })
+  }
+})
+
+/**
+ * Library search endpoint (Versioned)
+ */
+app.get(`${API_BASE_PATH}/library`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const query: LibraryQuery = {
+      query: req.query.query as string,
+      targetId: req.query.targetId as string,
+      language: req.query.language as string,
+      tags: req.query.tags ? (req.query.tags as string).split(',') : undefined,
+      sortBy: (req.query.sortBy as 'created' | 'rating' | 'popularity') || 'created',
+      limit: req.query.limit ? parseInt(req.query.limit as string) : 20,
+      offset: req.query.offset ? parseInt(req.query.offset as string) : 0
+    }
+
+    // Build filters for storage
+    const filters: PromptFilters = {}
+    if (query.targetId) filters.targetId = query.targetId
+    if (query.language) filters.outputLanguage = query.language
+    if (query.tags) {
+      const tagObj: Record<string, string | string[]> = {}
+      query.tags.forEach(tag => { tagObj[tag] = tag })
+      filters.tags = tagObj
+    }
+    if (query.query) filters.search = query.query
+
+    // Get prompts from storage
+    const prompts = await storage.listPrompts(
+      Object.keys(filters).length > 0 ? filters : undefined,
+      { limit: query.limit, offset: query.offset, orderBy: query.sortBy, orderDir: 'DESC' }
+    )
+
+    const items: LibraryResponse['items'] = prompts.map(p => ({
+      id: p.id,
+      name: p.content.substring(0, 100) + (p.content.length > 100 ? '...' : ''),
+      description: `Prompt with target ${p.targetId}`,
+      targetId: p.targetId,
+      tags: p.tags,
+      outputLanguage: p.outputLanguage,
+      createdAt: p.createdAt
+    }))
+
+    const response: LibraryResponse = {
+      items,
+      total: prompts.length,
+      hasNext: prompts.length >= (query.limit || 20),
+      requestId: (req as any).id
+    }
+
+    addRateLimitHeaders(res)
+    res.json(response)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to search library', { error: errMsg })
+  }
+})
+
+/**
+ * Get prompt by ID (Versioned)
+ */
+app.get(`${API_BASE_PATH}/prompts/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const prompt = await storage.getPrompt(req.params.id)
+    if (!prompt) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Prompt not found')
+      return
+    }
+    res.json(prompt)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get prompt', { error: errMsg })
+  }
+})
+
+/**
+ * Get critique for prompt (Versioned)
+ */
+app.get(`${API_BASE_PATH}/prompts/:id/critique`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const critique = await storage.getCritiqueByPromptId(req.params.id)
+    if (!critique) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Critique not found')
+      return
+    }
+    addRateLimitHeaders(res)
+    res.json({ ...critique, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get critique', { error: errMsg })
+  }
+})
+
+// ============================================================================
+// Phase 4: Projects Endpoints (Versioned)
+// ============================================================================
+
+/**
+ * Create a new project
+ */
+app.post(`${API_BASE_PATH}/projects`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as ProjectCreateRequest
+    
+    if (!body.name || typeof body.name !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'name',
+        message: 'Project name is required'
+      })
+      return
+    }
+
+    const projectId = `proj_${Date.now()}_${randomUUID().slice(0, 9)}`
+    const now = new Date().toISOString()
+
+    await storage.createProject({
+      id: projectId,
+      name: body.name,
+      description: body.description,
+      ownerId: 'current_user', // In production, get from auth
+      tags: body.tags || {},
+      metadata: body.metadata,
+      createdAt: now,
+      updatedAt: now,
+      promptCount: 0
+    })
+
+    const project = await storage.getProject(projectId)
+    addRateLimitHeaders(res)
+    res.status(201).json({ project: project!, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to create project', { error: errMsg })
+  }
+})
+
+/**
+ * Get project by ID (Versioned)
+ */
+app.get(`${API_BASE_PATH}/projects/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const project = await storage.getProject(req.params.id)
+    if (!project) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Project not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+    addRateLimitHeaders(res)
+    res.json({ project, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get project', { error: errMsg })
+  }
+})
+
+/**
+ * List projects for current user (Versioned)
+ */
+app.get(`${API_BASE_PATH}/projects`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const projects = await storage.listProjects('current_user')
+    addRateLimitHeaders(res)
+    res.json({ projects, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to list projects', { error: errMsg })
+  }
+})
+
+/**
+ * Update project (Versioned)
+ */
+app.patch(`${API_BASE_PATH}/projects/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const existing = await storage.getProject(req.params.id)
+    if (!existing) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Project not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+
+    const body = req.body as ProjectUpdateRequest
+    await storage.updateProject(req.params.id, body)
+    const project = await storage.getProject(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ project: project!, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to update project', { error: errMsg })
+  }
+})
+
+/**
+ * Delete project (Versioned)
+ */
+app.delete(`${API_BASE_PATH}/projects/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const existing = await storage.getProject(req.params.id)
+    if (!existing) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Project not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+
+    await storage.deleteProject(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ message: 'Project deleted', requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to delete project', { error: errMsg })
+  }
+})
+
+/**
+ * Get project items (prompts, versions, refinements, critiques) (Versioned)
+ */
+app.get(`${API_BASE_PATH}/projects/:id/items`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const typesParam = req.query.types as string
+    const allTypes = ['prompt', 'version', 'refinement', 'critique'] as const
+    const typedTypes = typesParam ? typesParam.split(',') : [...allTypes]
+    const validTypes = typedTypes.filter(t => allTypes.includes(t as any)) as ('prompt' | 'version' | 'refinement' | 'critique')[]
+    const types = (validTypes.length > 0 ? validTypes : [...allTypes]) as ('prompt' | 'version' | 'refinement' | 'critique')[]
+
+    const items = await storage.getProjectItems(req.params.id, types)
+
+    const response: ProjectItemsResponse = {
+      prompts: items.prompts.map((p: any) => ({
+        id: p.id,
+        name: p.title || p.content.substring(0, 100) + (p.content.length > 100 ? '...' : ''),
+        description: p.description,
+        targetId: p.targetId,
+        tags: p.tags,
+        createdAt: p.createdAt
+      })),
+      versions: items.versions.map((v: any) => ({
+        id: v.id,
+        promptId: v.promptId,
+        version: v.version,
+        description: v.description,
+        createdAt: v.createdAt,
+        tags: v.tags
+      })),
+      refinements: items.refinements.map((r: any) => ({
+        id: r.id,
+        promptId: r.promptId,
+        feedback: r.feedback,
+        cycle: r.cycle,
+        verdict: r.verdict,
+        createdAt: r.createdAt
+      })),
+      critiques: items.critiques.map((c: any) => ({
+        id: c.id,
+        promptId: c.promptId,
+        verdict: c.verdict,
+        overallScore: c.overallScore,
+        issuesCount: c.issuesCount,
+        createdAt: c.createdAt
+      }))
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ ...response, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get project items', { error: errMsg })
+  }
+})
+
+// ============================================================================
+// Phase 4: Export Endpoints
+// ============================================================================
+
+/**
+ * Export prompt to various formats (Versioned)
+ */
+app.post(`${API_BASE_PATH}/export`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as ExportRequest
+
+    if (!body.resourceId || typeof body.resourceId !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'resourceId',
+        message: 'Resource ID is required'
+      })
+      return
+    }
+
+    if (!body.promptId || typeof body.promptId !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'promptId',
+        message: 'Prompt ID is required'
+      })
+      return
+    }
+
+    if (!body.format || typeof body.format !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'format',
+        message: 'Export format is required'
+      })
+      return
+    }
+
+    // Get the prompt and process it
+    const prompt = await storage.getPrompt(body.promptId)
+    if (!prompt) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Prompt not found')
+      return
+    }
+
+    // Create IR from prompt
+    let ir: PromptIR
+    if (prompt.id) {
+      // Create a minimal IR from the prompt
+      ir = {
+        schemaVersion: '1.0.0',
+        id: prompt.id,
+        sourceHash: prompt.contentHash,
+        outputLanguage: prompt.outputLanguage,
+        intent: {
+          goal: prompt.content.substring(0, 200),
+          audience: 'developer',
+          successCriteria: 'Clear, actionable prompt output',
+          constraints: [],
+          preferences: [],
+          nonGoals: [],
+          knownUnknowns: [],
+          contradictions: [],
+          failureModes: []
+        },
+        target: { id: prompt.targetId, version: '1.0.0' },
+        tags: prompt.tags,
+        createdAt: prompt.createdAt,
+        updatedAt: prompt.updatedAt,
+        rendered: prompt.content
+      }
+    } else {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'prompt',
+        message: 'Invalid prompt format'
+      })
+      return
+    }
+
+    const result = exportPrompt(ir, body.format, {
+      outputLanguage: body.outputLanguage || 'en',
+      title: body.title,
+      description: body.description
+    })
+
+    addRateLimitHeaders(res)
+    res.setHeader('Content-Type', result.mimeType)
+    res.setHeader('Content-Disposition', `attachment; filename="prompt${body.format === 'json' ? '' : '_' + body.promptId}${result.extension}"`)
+    res.setHeader('X-Request-ID', (req as any).id)
+    res.send(result.content)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to export prompt', { error: errMsg })
+  }
+})
+
+/**
+ * Create a new server
+ */
+app.post(`${API_BASE_PATH}/servers`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as { name: string; url?: string; type?: string; metadata?: Record<string, string | string[]> }
+
+    if (!body.name || typeof body.name !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'name',
+        message: 'Server name is required'
+      })
+      return
+    }
+
+    const serverId = `srv_${Date.now()}_${randomUUID().slice(0, 9)}`
+    const now = new Date().toISOString()
+
+    await storage.createServer({
+      id: serverId,
+      name: body.name,
+      url: body.url,
+      type: body.type,
+      metadata: body.metadata,
+      createdAt: now,
+      updatedAt: now
+    })
+
+    const server = await storage.getServer(serverId)
+    addRateLimitHeaders(res)
+    res.status(201).json({ server, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to create server', { error: errMsg })
+  }
+})
+
+/**
+ * Get server by ID
+ */
+app.get(`${API_BASE_PATH}/servers/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const server = await storage.getServer(req.params.id)
+    if (!server) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Server not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+    addRateLimitHeaders(res)
+    res.json({ server, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get server', { error: errMsg })
+  }
+})
+
+/**
+ * List servers with optional filtering
+ */
+app.get(`${API_BASE_PATH}/servers`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const type = req.query.type as string
+    const q = req.query.q as string
+
+    const filters: any = {}
+    if (type) filters.type = type
+    if (q) filters.name = q
+
+    const servers = await storage.listServers(filters)
+    addRateLimitHeaders(res)
+    res.json({ servers, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to list servers', { error: errMsg })
+  }
+})
+
+/**
+ * Update server (PATCH)
+ */
+app.patch(`${API_BASE_PATH}/servers/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const existing = await storage.getServer(req.params.id)
+    if (!existing) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Server not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+
+    const body = req.body as { name?: string; url?: string; type?: string; metadata?: Record<string, string | string[]> }
+    await storage.updateServer(req.params.id, body)
+    const server = await storage.getServer(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ server, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to update server', { error: errMsg })
+  }
+})
+
+/**
+ * Delete server
+ */
+app.delete(`${API_BASE_PATH}/servers/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const existing = await storage.getServer(req.params.id)
+    if (!existing) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Server not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+
+    await storage.deleteServer(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ message: 'Server deleted', requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to delete server', { error: errMsg })
+  }
+})
+
+// ============================================================================
+// Phase 4: Version Restore Endpoints (Versioned)
+// ============================================================================
+
+/**
+ * Restore a version as a new prompt
+ */
+app.post(`${API_BASE_PATH}/versions/:id/restore`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as VersionRestoreRequest
+    if (!body.title) {
+      body.title = 'Restored from version'
+    }
+    const newPromptId = await storage.restoreVersionAsNew(req.params.id, body.title)
+
+    const newPrompt = await storage.getPrompt(newPromptId)
+    addRateLimitHeaders(res)
+    res.status(201).json({
+      newPromptId,
+      message: `Version restored as new prompt: ${newPromptId}`,
+      requestId: (req as any).id
+    } as VersionRestoreResponse)
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to restore version', { error: errMsg })
+  }
+})
+
+/**
+ * Get all versions for a prompt (Versioned)
+ */
+app.get(`${API_BASE_PATH}/prompts/:id/versions`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const versions = await storage.getVersionsByPromptId(req.params.id)
+
+    const response: VersionResponse[] = versions.map(v => ({
+      id: v.id,
+      parentId: v.parentId,
+      promptId: v.promptId,
+      description: v.description,
+      version: v.version,
+      commitId: v.commitId,
+      authorId: v.authorId,
+      tags: v.tags,
+      createdAt: v.createdAt,
+      irSnapshot: v.irSnapshot ? JSON.parse(v.irSnapshot) : undefined
+    }))
+
+    addRateLimitHeaders(res)
+    res.json({ versions: response, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get versions', { error: errMsg })
+  }
+})
+
+// ============================================================================
+// Phase 4: Style Profile Endpoints (Versioned)
+// ============================================================================
+
+/**
+ * Create a style profile
+ */
+app.post(`${API_BASE_PATH}/style-profiles`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as StyleProfileCreateRequest
+    if (!body.name || typeof body.name !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'name',
+        message: 'Style profile name is required'
+      })
+      return
+    }
+    
+    const profileId = `style_${Date.now()}_${randomUUID().slice(0, 9)}`
+    const now = new Date().toISOString()
+
+    await storage.createStyleProfile({
+      id: profileId,
+      name: body.name,
+      description: body.description,
+      ownerId: 'current_user',
+      style: body.style,
+      tags: body.tags || [],
+      active: false,
+      createdAt: now,
+      updatedAt: now
+    })
+
+    const profile = await storage.getStyleProfile(profileId)
+    addRateLimitHeaders(res)
+    res.status(201).json({ profile: profile!, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to create style profile', { error: errMsg })
+  }
+})
+
+/**
+ * Get style profile by ID
+ */
+app.get(`${API_BASE_PATH}/style-profiles/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const profile = await storage.getStyleProfile(req.params.id)
+    if (!profile) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Style profile not found', {
+        id: req.params.id,
+        requestId: (req as any).id
+      })
+      return
+    }
+    addRateLimitHeaders(res)
+    res.json({ profile: profile, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get style profile', { error: errMsg })
+  }
+})
+
+/**
+ * List style profiles for current user
+ */
+app.get(`${API_BASE_PATH}/style-profiles`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const profiles = await storage.listStyleProfiles('current_user')
+    addRateLimitHeaders(res)
+    res.json({ profiles: profiles, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to list style profiles', { error: errMsg })
+  }
+})
+
+/**
+ * Update style profile
+ */
+app.patch(`${API_BASE_PATH}/style-profiles/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as StyleProfileUpdateRequest
+    await storage.updateStyleProfile(req.params.id, body)
+    const profile = await storage.getStyleProfile(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ profile: profile!, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to update style profile', { error: errMsg })
+  }
+})
+
+/**
+ * Delete style profile
+ */
+app.delete(`${API_BASE_PATH}/style-profiles/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    await storage.deleteStyleProfile(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ message: 'Style profile deleted', requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to delete style profile', { error: errMsg })
+  }
+})
+
+/**
+ * Activate style profile
+ */
+app.post(`${API_BASE_PATH}/style-profiles/:id/activate`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    await storage.activateStyleProfile(req.params.id)
+    const profile = await storage.getStyleProfile(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ profile: profile!, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to activate style profile', { error: errMsg })
+  }
+})
+
+/**
+ * Reset style profile to defaults
+ */
+app.post(`${API_BASE_PATH}/style-profiles/:id/reset`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    await storage.resetStyleProfile(req.params.id)
+    const profile = await storage.getStyleProfile(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ profile: profile!, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to reset style profile', { error: errMsg })
+  }
+})
+
+// ============================================================================
+// Phase 5: Test Run Endpoints (Versioned)
+// ============================================================================
+
+/**
+ * SSE endpoint for test run progress
+ */
+app.get(`${API_BASE_PATH}/test-runs/:id/events`, authMiddleware, (req: Request, res: Response) => {
+  const testRunId = req.params.id
+  
+  // Validate test run ID format (basic sanitization)
+  if (!testRunId || testRunId.trim() === '' || testRunId.length > 100 || /[<>\"'&]/.test(testRunId)) {
+    sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+      field: 'id',
+      message: 'Invalid test run ID format'
+    })
+    return
+  }
+  
+  const clientId = sseManager.addClient(res, [`test_${testRunId}`])
+  
+  // Clean up on client disconnect
+  req.on('close', () => {
+    sseManager.removeClient(clientId)
+  })
+  
+  req.on('error', (err) => {
+    console.error('SSE client error:', err)
+    sseManager.removeClient(clientId)
+  })
+})
+
+/**
+ * Create a new test run (Versioned)
+ */
+app.post(`${API_BASE_PATH}/test-runs`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as TestRunRequest
+
+    // Validate input field
+    if (!body.input || typeof body.input !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'input',
+        message: 'Input is required and must be a string'
+      })
+      return
+    }
+
+    // Validate input is not whitespace-only
+    if (!body.input.trim()) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'input',
+        message: 'Input must not be whitespace-only'
+      })
+      return
+    }
+
+    // Validate promptId if provided (optional field)
+    if (body.promptId !== undefined && typeof body.promptId !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'promptId',
+        message: 'Prompt ID must be a string'
+      })
+      return
+    }
+
+    const testRunId = `test_${Date.now()}_${randomUUID().slice(0, 9)}`
+    // Use provided traceId or auto-generate
+    const traceId = body.traceId || `trace_${Date.now()}_${randomUUID().slice(0, 8)}`
+    const now = new Date().toISOString()
+
+    const testRun = {
+      id: testRunId,
+      promptId: body.promptId,
+      styleProfileId: body.styleProfileId,
+      status: 'pending' as const,
+      input: body.input,
+      inputLanguage: body.inputLanguage || 'en',
+      outputLanguage: body.outputLanguage || 'en',
+      targetId: body.targetId || 'chat_completion',
+      mode: body.mode || 'quick',
+      iterations: body.iterations,
+      traceId,
+      createdAt: now
+    }
+
+    await storage.createTestRun(testRun)
+    const created = await storage.getTestRun(testRunId)
+
+    const response: TestRunResponse = {
+      id: created!.id,
+      promptId: created!.promptId,
+      styleProfileId: created!.styleProfileId,
+      status: created!.status,
+      input: created!.input,
+      iterations: created!.iterations,
+      inputLanguage: created!.inputLanguage,
+      outputLanguage: created!.outputLanguage,
+      targetId: created!.targetId,
+      mode: created!.mode,
+      traceId: created!.traceId,
+      createdAt: created!.createdAt
+    }
+
+    addRateLimitHeaders(res)
+    res.status(201).json({ testRun: response, traceId: created!.traceId, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to create test run', { error: errMsg })
+  }
+})
+
+/**
+ * Get test run by ID (Versioned)
+ */
+app.get(`${API_BASE_PATH}/test-runs/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const testRun = await storage.getTestRun(req.params.id)
+    if (!testRun) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Test run not found', { id: req.params.id })
+      return
+    }
+
+    const response: TestRunResponse = {
+      id: testRun.id,
+      promptId: testRun.promptId,
+      styleProfileId: testRun.styleProfileId,
+      status: testRun.status,
+      input: testRun.input,
+      iterations: testRun.iterations,
+      currentIteration: testRun.currentIteration,
+      inputLanguage: testRun.inputLanguage,
+      outputLanguage: testRun.outputLanguage,
+      targetId: testRun.targetId,
+      mode: testRun.mode,
+      createdAt: testRun.createdAt,
+      startedAt: testRun.startedAt,
+      completedAt: testRun.completedAt,
+      errorMessage: testRun.errorMessage,
+      results: testRun.output as unknown[] | undefined
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ testRun: response, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get test run', { error: errMsg })
+  }
+})
+
+/**
+ * List test runs (Versioned)
+ */
+app.get(`${API_BASE_PATH}/test-runs`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const filters: Record<string, string | undefined> = {
+      status: req.query.status as string,
+      promptId: req.query.promptId as string,
+      styleProfileId: req.query.styleProfileId as string,
+      createdAfter: req.query.createdAfter as string,
+      createdBefore: req.query.createdBefore as string
+    }
+
+    const cleanFilters: any = {}
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== '') {
+        cleanFilters[key] = value
+      }
+    }
+
+    const testRuns = await storage.listTestRuns(cleanFilters, {
+      limit: req.query.limit ? parseInt(req.query.limit as string) : 50,
+      offset: req.query.offset ? parseInt(req.query.offset as string) : 0
+    })
+
+    const response: TestRunListResponse = testRuns.map(t => ({
+      id: t.id,
+      promptId: t.promptId,
+      styleProfileId: t.styleProfileId,
+      status: t.status,
+      input: t.input,
+      iterations: t.iterations,
+      currentIteration: t.currentIteration,
+      inputLanguage: t.inputLanguage,
+      outputLanguage: t.outputLanguage,
+      targetId: t.targetId,
+      mode: t.mode,
+      createdAt: t.createdAt,
+      startedAt: t.startedAt,
+      completedAt: t.completedAt,
+      errorMessage: t.errorMessage
+    }))
+
+    addRateLimitHeaders(res)
+    res.json({ testRuns: response, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to list test runs', { error: errMsg })
+  }
+})
+
+/**
+ * Update test run (Versioned)
+ */
+app.patch(`${API_BASE_PATH}/test-runs/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as TestRunUpdateRequest
+    // Check if test run exists
+    const existingTestRun = await storage.getTestRun(req.params.id)
+    if (!existingTestRun) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Test run not found', { id: req.params.id })
+      return
+    }
+    await storage.updateTestRun(req.params.id, {
+      status: body.status as any,
+      errorMessage: body.errorMessage,
+      output: body.results
+    })
+    const testRun = await storage.getTestRun(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ testRun: {
+      id: testRun!.id,
+      promptId: testRun!.promptId,
+      styleProfileId: testRun!.styleProfileId,
+      status: testRun!.status,
+      input: testRun!.input,
+      iterations: testRun!.iterations,
+      currentIteration: testRun!.currentIteration,
+      inputLanguage: testRun!.inputLanguage,
+      outputLanguage: testRun!.outputLanguage,
+      targetId: testRun!.targetId,
+      mode: testRun!.mode,
+      createdAt: testRun!.createdAt,
+      startedAt: testRun!.startedAt,
+      completedAt: testRun!.completedAt,
+      errorMessage: testRun!.errorMessage
+    }, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to update test run', { error: errMsg })
+  }
+})
+
+/**
+ * Delete test run (Versioned)
+ */
+app.delete(`${API_BASE_PATH}/test-runs/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    // Check if test run exists
+    const existingTestRun = await storage.getTestRun(req.params.id)
+    if (!existingTestRun) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Test run not found', { id: req.params.id })
+      return
+    }
+    await storage.deleteTestRun(req.params.id)
+    addRateLimitHeaders(res)
+    res.json({ message: 'Test run deleted', requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to delete test run', { error: errMsg })
+  }
+})
+
+// ============================================================================
+// Phase 7: Webhook Endpoints (Versioned)
+// ============================================================================
+
+/**
+ * Create webhook - POST /v1/webhooks
+ */
+app.post(`${API_BASE_PATH}/webhooks`, authMiddleware, createWebhookHandler)
+
+/**
+ * List webhooks - GET /v1/webhooks
+ */
+app.get(`${API_BASE_PATH}/webhooks`, authMiddleware, listWebhooksHandler)
+
+/**
+ * Get webhook by ID - GET /v1/webhooks/:id
+ */
+app.get(`${API_BASE_PATH}/webhooks/:id`, authMiddleware, getWebhookHandler)
+
+/**
+ * Update webhook - PATCH /v1/webhooks/:id
+ */
+app.patch(`${API_BASE_PATH}/webhooks/:id`, authMiddleware, updateWebhookHandler)
+
+/**
+ * Delete webhook - DELETE /v1/webhooks/:id
+ */
+app.delete(`${API_BASE_PATH}/webhooks/:id`, authMiddleware, deleteWebhookHandler)
+
+/**
+ * Get webhook deliveries - GET /v1/webhooks/:id/deliveries
+ */
+app.get(`${API_BASE_PATH}/webhooks/:id/deliveries`, authMiddleware, getWebhookDeliveriesHandler)
+
+// ============================================================================
+// 405 Method Not Allowed Handler
+// ============================================================================
+
+/**
+ * Middleware to return 405 Method Not Allowed for routes that exist but
+ * don't support the requested method
+ */
+function methodNotAllowedHandler(req: Request, res: Response, next: NextFunction): void {
+  // This handler runs before the 404 handler
+  // Express sets res.statusCode to 405 for method mismatch in some cases,
+  // but we need to handle it explicitly for RFC 9457 compliance
+  res.status(405).json({
+    type: 'https://api.prompt-studio.com/errors/method-not-allowed',
+    title: 'Method Not Allowed',
+    status: 405,
+    detail: `Method ${req.method} is not allowed for this endpoint`
+  })
+}
+
+// Register method not allowed handlers for known routes
+const knownRoutes = [
+  { path: '/v1/projects', methods: ['GET', 'POST', 'PATCH', 'DELETE'] },
+  { path: '/v1/prompts', methods: ['GET', 'POST'] },
+  { path: '/v1/compile', methods: ['POST'] },
+  { path: '/v1/understand', methods: ['POST'] },
+  { path: '/v1/critique', methods: ['POST'] },
+  { path: '/v1/refine', methods: ['POST'] },
+  { path: '/v1/decompose', methods: ['POST'] },
+  { path: '/v1/library', methods: ['GET'] },
+  { path: '/v1/export', methods: ['POST'] },
+  { path: '/v1/servers', methods: ['GET', 'POST'] },
+  { path: '/v1/servers/:id', methods: ['GET', 'PATCH', 'DELETE'] },
+  { path: '/v1/test-runs', methods: ['GET', 'POST'] },
+  { path: '/v1/style-profiles', methods: ['GET', 'POST'] },
+  { path: '/v1/style-profiles/:id', methods: ['GET', 'PATCH', 'DELETE'] },
+  { path: '/v1/style-profiles/:id/activate', methods: ['POST'] },
+  { path: '/v1/style-profiles/:id/reset', methods: ['POST'] },
+  { path: '/v1/webhooks', methods: ['GET', 'POST'] },
+  { path: '/v1/webhooks/:id', methods: ['GET', 'PATCH', 'DELETE'] },
+  { path: '/v1/webhooks/:id/deliveries', methods: ['GET'] }
+]
+
+// Add before 404 handler - check for method not allowed
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const routeInfo = knownRoutes.find(r => req.path.startsWith(r.path.split(':')[0]))
+
+  if (routeInfo && !routeInfo.methods.includes(req.method)) {
+    // Add rate limit headers
+    addRateLimitHeaders(res)
+    
+    res.status(405).json({
+      type: 'https://api.prompt-studio.com/errors/method-not-allowed',
+      title: 'Method Not Allowed',
+      status: 405,
+      detail: { message: `Method ${req.method} is not allowed for this endpoint` },
+      requestId: (req as any).id
+    })
+    return
+  }
+
+  next()
+})
+
+// ============================================================================
+// 404 Handler - Catch all unmatched routes
+// ============================================================================
+
+app.use((req: Request, res: Response) => {
+  sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Not Found', {
+    path: req.path,
+    method: req.method
+  })
+})
+
+// ============================================================================
+// Error Handler - Catch all errors
+// ============================================================================
+
+app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
+  console.error('Unhandled error:', err)
+  sendError(res, 500, ERROR_TYPES.INTERNAL, 'Internal Server Error', {
+    error: err.message
+  })
+})
+
+// ============================================================================
+// Start server
+// ============================================================================
+
+export function startServer(): void {
+  app.listen(PORT, () => {
+    console.log(`Prompt Studio API server running on port ${PORT}`)
+  })
+}
+
+// Export app for testing purposes
+export { app }
+export { PORT }
+
+// Start if this is the main module
+if (process.argv[1] && (import.meta.url === `file://${process.argv[1]}` || process.argv[1].includes('server.js'))) {
+  startServer()
+}

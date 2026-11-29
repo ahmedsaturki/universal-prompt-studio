@@ -1,0 +1,19 @@
+{
+  "name": "@prompt-studio/skill",
+  "version": "0.1.8",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "SKILL.md", "references", "scripts"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json --outDir dist",
+    "dev": "tsc --watch",
+    "test": "tsc --noEmit",
+    "prep": "node scripts/prep.mjs",
+    "improve": "node scripts/improve.mjs"
+  },
+  "dependencies": {
+    "@prompt-studio/core": "file:../core",
+    "@prompt-studio/pipeline": "file:../pipeline"
+  }
+}

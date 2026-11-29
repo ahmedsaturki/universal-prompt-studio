@@ -2,9 +2,9 @@
  * @prompt-studio/evaluation - Golden test evaluation
  */
 
-export * from './types'
-export * from './cases'
+export * from './types.js'
+export * from './cases.js'
 
-import { EvaluationRunner } from './run-eval'
+import { EvaluationRunner } from './run-eval.js'
 
 export { EvaluationRunner }

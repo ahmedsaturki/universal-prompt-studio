@@ -55,6 +55,19 @@ export interface CompileResult {
   id?: string
 }
 
+export interface RefineResponse {
+  ir: PromptIR
+  feedback: string
+  results: Array<{
+    stage: string
+    success: boolean
+    durationMs: number
+    error?: string
+  }>
+  traceId: string
+  requestId?: string
+}
+
 // Export Phase 6 types from types directory
 export type {
   PipelineStageId,
@@ -126,7 +139,21 @@ export { APIClient, getAPIClient } from './services/apiClient'
 // Constants
 // ============================================================================
 
-const API_BASE_URL = 'http://localhost:3000'
+const API_BASE_URL = 'http://localhost:3000/v1'
+
+// API key for auth middleware (must start with 'sk_' and be >20 chars)
+const API_KEY = import.meta.env.VITE_API_KEY || ''
+
+function apiHeaders(customHeaders: Record<string, string> = {}): Record<string, string> {
+  const h: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...customHeaders
+  }
+  if (API_KEY) {
+    h.Authorization = `Bearer ${API_KEY}`
+  }
+  return h
+}
 
 // ============================================================================
 // Main App (Phase 6 Enhanced with SSE Streaming)
@@ -147,7 +174,7 @@ const App: React.FC = () => {
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [refineFeedback, setRefineFeedback] = React.useState('')
-  const [refineResult, setRefineResult] = React.useState<CompileResult | null>(null)
+  const [refineResult, setRefineResult] = React.useState<RefineResponse | null>(null)
 
   const mockTestBench: TestBench = {
     id: 'test-bench-1',
@@ -174,9 +201,7 @@ const App: React.FC = () => {
 
     const response = await fetch(`${API_BASE_URL}/compile`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers: apiHeaders(),
       body: JSON.stringify({
         content,
         mode: 'quick',
@@ -216,9 +241,7 @@ const App: React.FC = () => {
     try {
       const response = await fetch(`${API_BASE_URL}/refine`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: apiHeaders(),
         body: JSON.stringify({
           ir: result?.ir,
           feedback: refineFeedback
@@ -228,9 +251,9 @@ const App: React.FC = () => {
         const errorData = await response.json().catch(() => ({}))
         throw new Error(errorData.error?.message || `HTTP ${response.status}`)
       }
-      const data = await response.json()
+      const data = await response.json() as RefineResponse
       setRefineResult(data)
-      setCurrentScreen('workspace')
+      setCurrentScreen('refine')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error')
     } finally {
@@ -451,13 +474,24 @@ const App: React.FC = () => {
   }
 
   const RefineScreen: React.FC = () => {
+    if (!result?.ir) {
+      return React.createElement(
+        'div',
+        { className: 'p-4' },
+        React.createElement('p', { className: 'text-gray-600' }, 'Please compile a prompt first to refine it.')
+      )
+    }
     return React.createElement(
       'div',
       { className: 'p-4' },
       React.createElement('h2', { className: 'text-xl font-semibold' }, 'Refine Prompt'),
       refineResult && React.createElement('div', { className: 'mb-4' },
-        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Refined Prompt'),
-        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, refineResult?.prompt || '')
+        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Refined IR'),
+        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, JSON.stringify(refineResult?.ir, null, 2))
+      ),
+      refineResult && React.createElement('div', { className: 'mb-4' },
+        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Stage Results'),
+        refineResult?.results && React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, JSON.stringify(refineResult.results, null, 2))
       ),
       !refineResult && React.createElement('p', { className: 'text-gray-600' }, 'Enter feedback to refine the prompt'),
       React.createElement('textarea', {

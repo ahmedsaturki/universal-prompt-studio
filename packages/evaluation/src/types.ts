@@ -21,7 +21,7 @@ export interface EvalCase {
   /** Expected IR properties */
   expectedIR?: {
     hasGoal: boolean
-    hasAudience: boolean
+    hasAudience: boolean | string
     hasSuccessCriteria: boolean
     minConstraints: number
     hasFailureModes: boolean
@@ -48,6 +48,7 @@ export type EvalCategory =
   | 'vague_request'
   | 'explicit_requirements'
   | 'system_prompt_request'
+  | 'chain'
 
 export interface EvalResult {
   /** Test case ID */
