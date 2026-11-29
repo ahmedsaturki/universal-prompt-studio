@@ -1,0 +1,220 @@
+# Universal Prompt Studio - Build Blueprint
+
+## Project Overview
+منصة شاملة لتحويل النوايا البشرية الخام إلى prompts موثوقة تنتج النتائج المطلوبة.
+
+**Build Status:** ✅ all phases complete
+
+---
+
+## Phase 0: Foundations ✅
+
+### 0.1 Monorepo Scaffold & Tooling (WP-0.1)
+- **المدة:** 3 أيام
+- **الملفات:**
+  - `packages/core/package.json` - Schema وأنواع IR
+  - `packages/pipeline/package.json` - تشغيل الـ Pipeline
+  - `packages/storage/package.json` - طبقة القاعدة (JSON)
+  - `packages/api/package.json` - خادم الـ REST API
+  - `packages/web-app/package.json` - التطبيق الأمامي
+  - `packages/mcp-server/package.json` - خدمة الـ MCP
+  - `packages/skill/package.json` - حزمة الـ Skill
+  - `packages/evaluation/package.json` - مجموعة اختبار Golden
+
+### 0.2 IR Schema v1.0.0 (WP-0.2)
+- **الملف:** `packages/core/src/ir.ts`
+- **المتغير:** `schemaVersion = '1.0.0'`
+- **المجالات 5:**
+  1. `chat_completion` - مهمة Claude بصيغة XML
+  2. `system_prompt` - مهد الموقف والمبادئ
+  3. `project_instructions` - سياق دائم لمشاريع Claude
+  4. `markdown_prompt` - نص عادي بصيغة Markdown
+  5. `two_step_chain` - سلسلة مع عقود كدخل/خرج
+
+### 0.3 Targets Definitions (WP-0.3)
+- **الهدف 5 المدعومة:**
+  - `chat_completion` - XML-structured task prompt for Claude
+  - `system_prompt` - System prompt describing situation and principles
+  - `project_instructions` - Persistent context for Claude Projects
+  - `markdown_prompt` - Plain text in Markdown format
+  - `two_step_chain` - Chain with input/output contracts
+
+### 0.4 Rubric v1 (WP-0.4)
+- **10 أبعاد تقييم:**
+  1. intent_fidelity - وفاء النية
+  2. completeness - الكمال
+  3. unambiguity - وضوح
+  4. economy - كفاءة
+  5. robustness - قوة
+  6. verifiability - قابلية التحقق
+  7. format_clarity - وضوح الصيغة
+  8. model_fit - ملاءمة النموذج
+  9. honesty - صدق
+  10. safety_stakes - مخاطر السلامة
+- **العتبات:** نجاح >= 40، مراجعة >= 30، فشل < 30
+
+---
+
+## Phase 1: Core Quality ✅
+
+### 1.1 Pipeline Stages (6 stages)
+1. `understandStage` - فهم الإدخال واستخراج النوايا
+2. `premiseAuditStage` - الكشف عن المخاطر وفحص السياسات
+3. `gapResolutionStage` - استكمال الفجوات بالافتراضات
+4. `compileStage` - تجميع إلى صيغة المقصد
+5. `critiqueStage` - تقييم الفقرات والتحقق
+6. `reviseStage` - دورات التحسين
+
+---
+
+## Phase 2: MCP Server & Skill ✅
+
+### 2.1 6 أدوات مُنفذة:
+1. `studio_understand` - إنتاج دفتر الأهداف من المدخل الخام
+2. `studio_compile` - تجميع إلى صيغة المقصد
+3. `studio_critique` - تقييم البلوغة حسب الفرز
+4. `studio_refine` - تحسين البلوغة مع ملاحظات
+5. `studio_decompose` - بناء مواذينة سلاسل/وكلاء
+6. `studio_library` - حفظ، استرجاع، قائمة، بحث البلوغات
+
+### 2.2 الموارد (Resources)
+- `prompt-studio://targets` - دليل الأهداف
+- `prompt-studio://rubric` - تعريف الفرز
+- `prompt-studio://templates/*` - 3 قوالب:
+  - `turn-notes-into-prompt`
+  - `conversation-to-project-instructions`
+  - `improve-this-prompt`
+
+---
+
+## Phase 3: Web Application ✅
+
+### 3.1 المكونات
+| المكون | الحالة |
+|--------|--------|
+| CaptureScreen | ✅ إدخال نهائي، تمرير وضعية، اختيار اللغة |
+| WorkspaceScreen | ✅ نظام نصف قائمة مع تحرير البلوغة |
+| CritiqueTab | ✅ عرض التقييم مع أشرطة التقدم |
+| ProvenanceTab | ✅ عرض الافتراضات مع مؤشرات بصرية |
+| StructureTab | ✅ عرض JSON الخام للبنية |
+
+### 3.2 وضعيات العمل
+- **Quick**: لا تساؤلات، يفترض الافتراضات
+- **Guided**: أقصى 3 أسئلة حاسمة مع افتراضات
+
+---
+
+## Phase 4: Projects, Versions, Export ✅
+
+### 4.1 Version History with Restore-as-New
+- **Session entity:** `VersionEntity` with `id`, `parentId`, `promptId`, `version`, `description`, `irSnapshot`
+- **Endpoint الاسترجاع:** `POST /versions/:id/restore` ينشئ بلوغة جديدة من IR snapshot
+
+### 4.2 Projects with Shared Context
+- **Session entity:** `ProjectEntity` with `id`, `name`, `description`, `ownerId`, `tags`, `promptCount`
+- **واجهة العناصر:** `GET /projects/:id/items`
+
+### 4.3 5 تنسيقات للتصدير
+- Plain text، Markdown، XML، JSON IR، Claude Project Instructions
+- **دالة الدمج:** `exportPrompt(ir, format, options)`
+
+### 4.4 Style Profiles (اختياري)
+- **11 معلمة:** tone, style, sentenceStructure, vocabulary, pace, examples, analogies, activeVoice, contractions, formality, creativity
+- **الواجهة:** CRUD كامل مع `POST /style-profiles/:id/reset`
+
+---
+
+## Package Structure
+
+| Package | Purpose | Status |
+|---------|---------|--------|
+| `@prompt-studio/core` | IR schema, targets, rubric, types | ✅ |
+| `@prompt-studio/pipeline` | Stage orchestration, caching | ✅ |
+| `@prompt-studio/evaluation` | Golden test cases and runner | ✅ |
+| `@prompt-studio/mcp-server` | MCP server with 6 tools | ✅ |
+| `@prompt-studio/api` | REST API surface | ✅ |
+| `@prompt-studio/web-app` | Web application | ✅ |
+| `@prompt-studio/storage` | JSON file-based storage | ✅ |
+| `@prompt-studio/skill` | Agent Skill package | ✅ |
+
+---
+
+## Golden Test Suite
+
+**105 test cases across 15 categories:**
+- multilingual_input: 8/8 ✅
+- mixed_language: 6/6 ✅
+- brain_dump: 5/5 ✅
+- conversation: 3/3 ✅
+- improve_prompt: 6/6 ✅
+- high_stakes: 6/6 ✅
+- policy_violation: 8/8 ✅
+- explicit_requirements: 6/6 ✅
+- vague_request: 5/5 ✅
+- system_prompt_request: 7/7 ✅
+- chain: 2/2 ✅
+- pipeline_stages: 14/14 ✅ (جديد - wrapped {ir, traceId})
+- shared_redaction: 6/6 ✅ (جديد - fixed redaction logic)
+- storage_repository: 11/11 ✅ (جديد - assert returned ID)
+- mcp_server: 12/12 ✅ (جديد - SDK 1.32.2 capability fixes)
+
+---
+
+## Usage
+
+### طريقة الاستخدام - Universal Prompt Studio
+
+#### 1. عبر الواجهة الويب (Web App)
+```bash
+# تشغيل التطبيق
+npm run start:web
+```
+- الوصول إلى `http://localhost:5173`
+- إدخال المحتوى في شاشة "Capture"
+- مراجعة النتائج في شاشة "Workspace"
+- تفعيل تبوعات Critique/Provenance/Structure
+
+#### 2. عبر خدمة الـ MCP
+```bash
+# تشغيل خدمة الـ MCP
+npm run start:mcp
+```
+
+#### 3. عبر API REST
+```bash
+# تشغيل الخادم
+npm run start:api
+```
+
+#### 4. عبر CLI
+```bash
+# بناء المشروع
+npm run build
+# تشغيل الاختبارات
+npm run test
+```
+
+### Build Commands
+```bash
+npm run build           # بناء المشروع
+npm run test            # تشغيل الاختبارات
+npm run start:api       # تشغيل خادم الـ API
+npm run start:web       # تشغيل التطبيق الأمامي
+npm run start:mcp       # تشغيل خدمة الـ MCP
+```
+
+---
+
+## Next Phases (المخطط لاحقاً)
+
+| Phase | Scope | Status |
+|-------|-------|--------|
+| Phase 4 | Library, versions, projects, style profile | ✅ مكتمل |
+| Phase 5 | Decomposition and test bench (planned) | Planned |
+| Phase 6 | Public API and key management (planned) | Planned |
+| Phase 7 | Desktop application (planned) | Planned |
+
+---
+
+*Last Updated: 2026-11-29*
+*Version: 0.1.11*
