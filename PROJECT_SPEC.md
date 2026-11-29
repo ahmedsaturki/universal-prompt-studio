@@ -236,6 +236,43 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
+## Phase 7: Public API & Key Management (v0.1.8) ✅
+
+### 7.1 API Key Format
+- **Format:** `sk_` prefix + 48 hex chars (`sk_[0-9a-f]{48}`)
+- **Validation:** `generateApiKey()` / `validateApiKey()` in `packages/api/src/keys.ts`
+- **Storage:** keys persisted via `@prompt-studio/storage` (`keyRepository`)
+- Keys are generated and validated in-process (same process as `dist/*` import) so env vars don't leak across test files
+
+### 7.2 Auth Model
+- `/health` is **unauthenticated** (public liveness probe)
+- All other routes require `Authorization: Bearer sk_...` (per-route auth middleware)
+- Invalid/missing key → `401`; forbidden → `403`
+
+### 7.3 RFC 9457 Error Responses
+- Errors returned as `application/problem+json` Problem Details per RFC 9457
+- Problem shape: `{type, title, status, detail, instance, traceId}`
+
+### 7.4 Status Codes
+- `404` unknown route handler (Problem Details)
+- `400` invalid input / bad request
+- `405` method not allowed
+- `429` rate limit exceeded (with `Retry-After`)
+- `500` internal error (safe, non-leaking)
+
+### 7.5 Rate Limiting
+- Construction-time rate-limit config (`RATE_LIMIT_MAX_REQUESTS` / `RATE_LIMIT_BURST_LIMIT` read at server construction, not per-request)
+- Fixed the previous per-request env re-read that could not take effect at test time
+- `429` Problem Details response with `Retry-After` header
+
+### 7.6 Tests
+- 22 test files under `packages/api/tests/**`, **413 tests passing**
+- Suites: `contract/` (health, rfc-9457-compliance), `integration/` (rate-limiting, sse-streaming, integration), `security/` (input-validation), `endpoint-tests/`, `load/`
+- Run with `set RATE_LIMIT_MAX_REQUESTS=100000 && set RATE_LIMIT_BURST_LIMIT=100000 && node --experimental-strip-types --test --test-force-exit tests/**/*.test.ts`
+- Committed as `fa0fa6a`
+
+---
+
 ## Phase 6: Decomposition and Test Bench (v0.1.13) ✅
 
 ### 6.1 Decomposition Interface & Helper
@@ -280,8 +317,8 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 |-------|-------|--------|
 | Phase 4 | Library, versions, projects, style profile | ✅ مكتمل |
 | Phase 5 | Refinement Iteration (UI + API) | ✅ مكتمل |
-| Phase 6 | Decomposition and test bench (planned) | Planned |
-| Phase 7 | Public API and key management (planned) | Planned |
+| Phase 6 | Decomposition and test bench | ✅ مكتمل |
+| Phase 7 | Public API and key management | ✅ مكتمل |
 | Phase 8 | Desktop application (planned) | Planned |
 
 ---
@@ -346,4 +383,4 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 ---
 
 *Last Updated: 2026-11-29*
-*Version: 0.1.12*
+*Version: 0.1.8*
