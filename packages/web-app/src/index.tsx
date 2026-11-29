@@ -161,7 +161,7 @@ function apiHeaders(customHeaders: Record<string, string> = {}): Record<string, 
 
 const App: React.FC = () => {
   const [language, setLanguage] = React.useState<'en' | 'ar'>('en')
-  const [currentScreen, setCurrentScreen] = React.useState<'capture' | 'workspace' | 'test-bench' | 'refine'>('capture')
+  const [currentScreen, setCurrentScreen] = React.useState<'capture' | 'workspace' | 'test-bench' | 'refine' | 'decompose'>('capture')
   const [result, setResult] = React.useState<CompileResult | null>(null)
   const [rateLimit, setRateLimit] = React.useState<RateLimitStatus>({
     remaining: 100,
@@ -175,6 +175,8 @@ const App: React.FC = () => {
   const [error, setError] = React.useState<string | null>(null)
   const [refineFeedback, setRefineFeedback] = React.useState('')
   const [refineResult, setRefineResult] = React.useState<RefineResponse | null>(null)
+  const [decomposeResult, setDecomposeResult] = React.useState<{ steps: Array<{ description: string; target: string; order: number; assumptions: string[] }>; ir: unknown; traceId: string; requestId?: string } | null>(null)
+  const [decomposeContent, setDecomposeContent] = React.useState('')
 
   const mockTestBench: TestBench = {
     id: 'test-bench-1',
@@ -225,7 +227,7 @@ const App: React.FC = () => {
     setRateLimit(limit)
   }
 
-  const handleNavigate = (screen: 'capture' | 'workspace' | 'test-bench') => {
+  const handleNavigate = (screen: 'capture' | 'workspace' | 'test-bench' | 'refine' | 'decompose') => {
     setCurrentScreen(screen)
   }
 
@@ -267,6 +269,31 @@ const App: React.FC = () => {
 
   const handleDelete = () => {
     console.log('Delete clicked')
+  }
+
+  const handleDecompose = async () => {
+    if (!decomposeContent.trim()) return
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await fetch(`${API_BASE_URL}/decompose`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          content: decomposeContent
+        })
+      })
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.error?.message || `HTTP ${response.status}`)
+      }
+      const data = await response.json()
+      setDecomposeResult(data)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unknown error')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleGoBack = () => {
@@ -468,8 +495,12 @@ const App: React.FC = () => {
     return React.createElement(
       'div',
       { className: 'p-4' },
-      React.createElement('h2', { className: 'text-xl font-semibold' }, 'Test Bench'),
-      React.createElement('button', { onClick: onRunTests }, 'Run Tests')
+      React.createElement(TestBenchDashboard, {
+        testBench,
+        onRunTests,
+        onDelete,
+        showRunButton
+      })
     )
   }
 
@@ -514,6 +545,40 @@ const App: React.FC = () => {
     )
   }
 
+  const DecomposeScreen: React.FC = () => {
+    return React.createElement(
+      'div',
+      { className: 'p-4' },
+      React.createElement('h2', { className: 'text-xl font-semibold' }, 'Decompose Prompt'),
+      decomposeResult && React.createElement('div', { className: 'mb-4' },
+        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Decomposition Steps'),
+        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-xs overflow-x-auto' }, JSON.stringify(decomposeResult?.steps, null, 2))
+      ),
+      decomposeResult && React.createElement('div', { className: 'mb-4' },
+        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Generated IR'),
+        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, JSON.stringify(decomposeResult?.ir, null, 2))
+      ),
+      !decomposeResult && React.createElement('p', { className: 'text-gray-600' }, 'Enter prompt content to decompose'),
+      React.createElement('textarea', {
+        value: decomposeContent,
+        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setDecomposeContent(e.target.value),
+        className: 'w-full p-3 border rounded mb-4 resize-y',
+        placeholder: 'Enter prompt content to decompose...',
+        disabled: loading,
+        rows: 5
+      }),
+      !loading && React.createElement(
+        'button',
+        {
+          onClick: handleDecompose,
+          disabled: !decomposeContent.trim() || loading,
+          className: 'px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed'
+        },
+        loading ? 'Decomposing...' : 'Decompose Prompt'
+      )
+    )
+  }
+
   return React.createElement(
     AppProvider,
     {
@@ -540,6 +605,7 @@ const App: React.FC = () => {
           showRunButton: true
         }),
         currentScreen === 'refine' && React.createElement(RefineScreen),
+        currentScreen === 'decompose' && React.createElement(DecomposeScreen),
         React.createElement(ExportDialog, {
           isOpen: showExportDialog,
           onClose: () => setShowExportDialog(false),
@@ -549,12 +615,6 @@ const App: React.FC = () => {
           title: result?.title,
           description: result?.description,
           verdict: result?.verdict
-        }),
-        React.createElement(TestBenchDashboard, {
-          testBench: mockTestBench,
-          onRunTests: () => console.log('Run tests clicked'),
-          onDelete: () => console.log('Delete clicked'),
-          showRunButton: true
         })
       )
     }

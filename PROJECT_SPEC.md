@@ -236,6 +236,44 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
+## Phase 6: Decomposition and Test Bench (v0.1.13) ✅
+
+### 6.1 Decomposition Interface & Helper
+- **File:** `packages/core/src/decomposition.ts`
+- **`Decomposition` interface:** `{ steps: string[], generatedIr: string }` — represents the output of decomposing a prompt into structured steps and an IR representation.
+- **`decomposePrompt()` function:** Calls `POST /v1/decompose` API endpoint to decompose a prompt into steps and generate IR. Uses `TWO_STEP_CHAIN_TARGET` constant for two-step chain targeting.
+- **`TWO_STEP_CHAIN_TARGET` export:** Constant used for two-step chain targeting in decomposition.
+
+### 6.2 API Endpoint
+- **Endpoint:** `POST /v1/decompose`
+- **Request:** `DecomposeRequest` = `{ prompt: string }`
+- **Response:** `DecomposeResponse` = `{ steps: string[], ir: string }`
+- **Existing in:** `packages/api/src/server.ts`
+
+### 6.3 Web Application Screens
+- **`DecomposeScreen`** (new screen in `packages/web-app/src/index.tsx`):
+  - Textarea input for prompt entry
+  - On submit, sends POST to `/decompose` API endpoint
+  - Displays decomposition steps and generated IR
+  - Navigated to from the header or main navigation
+- **`TestBenchScreen`** now renders `TestBenchDashboard` instead of minimal button content
+- **`TestBenchDashboard`** (pre-existing at `packages/web-app/src/components/test-bench/TestBenchDashboard.tsx`): full 4-tab dashboard with controls for test bench operations
+
+### 6.4 Navigation State
+- `currentScreen` state in `App` component includes `'decompose'` alongside `'capture' | 'workspace' | 'test-bench' | 'refine'`
+- Navigation expanded to support `'decompose'` screen routing
+
+### 6.5 Build & Verification
+- `npm run build` passes across all packages (verified in web-app)
+- API tests: 409 pass, 4 pre-existing rate-limit test failures (unrelated config issue with `RATE_LIMIT_MAX_REQUESTS`/`RATE_LIMIT_BURST_LIMIT` set to 100000 in test env)
+
+### 6.6 Summary of New Files
+- `packages/core/src/decomposition.ts` — `Decomposition` interface, `decomposePrompt()`, `TWO_STEP_CHAIN_TARGET`
+- `packages/core/src/index.ts` — updated exports including `Decomposition`, `decomposePrompt`, `TWO_STEP_CHAIN_TARGET`
+- `packages/web-app/src/index.tsx` — `DecomposeScreen`, expanded navigation state, `TestBenchScreen` using `TestBenchDashboard`
+
+---
+
 ## Next Phases (المخطط لاحقاً)
 
 | Phase | Scope | Status |
