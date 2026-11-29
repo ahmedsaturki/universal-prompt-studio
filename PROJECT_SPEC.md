@@ -320,6 +320,47 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 | Phase 6 | Decomposition and test bench | ✅ مكتمل |
 | Phase 7 | Public API and key management | ✅ مكتمل |
 | Phase 8 | Desktop application (Electron) | ✅ مكتمل |
+| Phase 9 | **User Experience & Productivity** | **Planned** |
+
+### Phase 9: User Experience & Productivity (مقبلة)
+
+**Range:** v0.2.0 - v0.2.1  
+**Focus:** Enhancing the daily user workflow, reducing friction, and adding productivity shortcuts.
+
+#### 9.1 Dark Mode & Visual Themes
+- **Feature:**Toggle between light and dark themes
+- **Storage:** User preference persisted in localStorage
+- **CSS Variables:** Comprehensive theme variables in `packages/web-app/src/styles/`
+
+#### 9.2 Keyboard Shortcuts
+- **Feature:**Global shortcuts for common actions (Cmd/Ctrl+K to focus, Cmd+C/V for copy/paste, etc.)
+- **Implementation:** `@prompt-studio/web-app` keymap system
+- **Documentation:** Shortcuts reference available via `?` help button
+
+#### 9.3 Quick Export Enhancements
+- **Feature:**One-click export to multiple formats from any screen
+- **Integration:** Added to header navigation persistent menu
+- **Formats:** Markdown, XML, JSON IR, Claude Project Instructions
+
+#### 9.4 Offline Support (Service Worker)
+- **Feature:**Basic offline caching of previously viewed content
+- **Storage:** IndexedDB for local IR persistence
+- **Fallback:** Graceful degradation when offline
+
+#### 9.5 Performance Improvements
+- **Metric:**Reduce Time to Interactive (TTI) by 30%
+- **Actions:**Code splitting, lazy loading of non-critical components
+- **Measurement:**Lighthouse scores > 90 for all core pages
+
+#### 9.6 Accessibility Enhancements
+- **Standard:**WCAG 2.1 AA compliance across all screens
+- **Features:**Enhanced screen reader labels, focus management, color contrast
+- **Testing:**Automated a11y tests with axe-core
+
+#### 9.7 Analytics & Usage Insights (Anonymous)
+- **Data Collected:**Feature usage counts, error rates (no PII)
+- **Purpose:**Informing prioritization for future phases
+- **Opt-out:**Clear opt-out mechanism in settings
 
 ---
 
