@@ -30,3 +30,47 @@ npm-debug.log*
 # Database
 *.sqlite
 *.db
+
+# Build artifacts
+*.d.ts
+*.d.ts.map
+*.js.map
+tsconfig.tsbuildinfo
+
+# Temp files from sessions
+fix_*.py
+add_*.py
+check_*.py
+tmp_*.mjs
+test-output*.txt
+log_*.txt
+test_output.txt
+test-results*.txt
+
+# Debug/temp scripts
+debug-*.mjs
+debug-captures.js
+log_build.txt
+
+# npm
+package-lock.json
+*.tgz
+
+# MP scripts
+packages/api/scripts/
+packages/api/debug-captures.js
+packages/api/debug-test.mjs
+
+# Session artifacts
+AUDIT_FINDINGS_REPORT.md
+Agents.md
+BUILD_BLUEPOINT.md
+DOCUMENTATION_AUDIT_REPORT.md
+IMPLEMENTATION_PLAN*.md
+demo-usage.js
+config.txt
+modelcontextprotocol-sdk-*.tgz
+packages/api/data/
+
+# Docs temp folder
+docs/
