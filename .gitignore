@@ -92,9 +92,12 @@ data/
 *.py
 *.mjs
 *.js
+!packages/web-app/public/service-worker.js
 !packages/**/*.ts
 !packages/**/*.tsx
 !packages/**/*.json
 !.gitignore
 !README.md
 !*.md
+*.tsbuildinfo
+packages/web-app/vite.config.d.ts

@@ -1,8 +1,8 @@
 /**
- * Prompt Studio Web App - v0.1.8 (Phase 6)
+ * Prompt Studio Web App - v0.1.8 (Phase 6 + Phase 9)
  *
  * React-based web application for prompt development and management.
- * Features: SSE streaming, real-time progress, rate limits, export, test bench
+ * Features: SSE streaming, real-time progress, rate limits, export, test bench, dark mode
  */
 
 import React from 'react'
@@ -22,6 +22,17 @@ import { PipelineTimeline } from './components/pipeline/PipelineTimeline'
 import { ProgressBar } from './components/common/Progress'
 import { ExportDialog } from './components/export/ExportDialog'
 import { TestBenchDashboard } from './components/test-bench/TestBenchDashboard'
+import { Button } from './components/common/Button'
+import { Menu } from './components/common/Menu'
+import { QuickExport, useQuickExport } from './components/export/QuickExport'
+// Phase 9: Theme hook
+import { useTheme } from './hooks/useTheme'
+// Phase 9: Productivity Shortcuts
+import { useProductivityShortcuts } from './hooks/useHotkeys'
+// Phase 9.4: Offline detection and persistence
+import { useOfflineStatus } from './hooks/useOfflineStatus'
+import { useOfflinePersistence } from './hooks/useOfflinePersistence'
+import { OfflineIndicator } from './components/common/OfflineIndicator'
 
 // ============================================================================
 // Type Exports
@@ -112,7 +123,7 @@ export { useAuthStore, useAuth, useRateLimitWarning } from './stores/authStore'
 export { useAppStore } from './stores/appStore'
 
 // ============================================================================
-// Component Exports - Phase 6
+// Component Exports - Phase 6 + Phase 9
 // ============================================================================
 
 export { Button, type ButtonProps } from './components/common/Button'
@@ -128,6 +139,15 @@ export { UsageIndicator, TokenMeter } from './components/auth/UsageIndicator'
 
 export { TestBenchDashboard } from './components/test-bench/TestBenchDashboard'
 export { ExportDialog } from './components/export/ExportDialog'
+
+// Phase 9: Theme export
+export { useTheme, type ThemeContextValue } from './hooks/useTheme'
+// Phase 9: Productivity Shortcuts
+export { useProductivityShortcuts } from './hooks/useHotkeys'
+// Phase 9.4: Offline support
+export { useOfflinePersistence } from './hooks/useOfflinePersistence'
+export { useOfflineStatus } from './hooks/useOfflineStatus'
+export { OfflineIndicator } from './components/common/OfflineIndicator'
 
 // Export SSE hooks
 export { useSSE, usePipelineStage, type UseSSEReturn, type SSEOptions } from './hooks/useSSE'
@@ -156,7 +176,7 @@ function apiHeaders(customHeaders: Record<string, string> = {}): Record<string, 
 }
 
 // ============================================================================
-// Main App (Phase 6 Enhanced with SSE Streaming)
+// Main App (Phase 6 + Phase 9 Enhanced)
 // ============================================================================
 
 const App: React.FC = () => {
@@ -178,6 +198,33 @@ const App: React.FC = () => {
   const [decomposeResult, setDecomposeResult] = React.useState<{ steps: Array<{ description: string; target: string; order: number; assumptions: string[] }>; ir: unknown; traceId: string; requestId?: string } | null>(null)
   const [decomposeContent, setDecomposeContent] = React.useState('')
 
+  // Offline status for resetting wasOffline flag
+  const { resetWasOffline } = useOfflineStatus()
+
+  // Phase 9: Theme state
+  const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme()
+
+  // Phase 9: Productivity Shortcuts
+  useProductivityShortcuts()
+
+  // Phase 9.4: Offline persistence for prompt IR data
+  const offlinePersistence = useOfflinePersistence<CompileResult>({
+    dbName: 'prompt-studio',
+    storeName: 'prompts',
+    version: 1,
+  })
+
+  // Phase 9.3: Quick Export keyboard shortcut (Cmd/Ctrl+E)
+  useQuickExport(
+    result?.prompt || '',
+    result?.ir,
+    result?.title,
+    result?.description,
+    result?.verdict,
+    result?.scores,
+    (result?.ir as { id?: string } | undefined)?.id ?? 'prompt'
+  )
+
   const mockTestBench: TestBench = {
     id: 'test-bench-1',
     name: 'Sample Test Bench',
@@ -197,31 +244,24 @@ const App: React.FC = () => {
     createdAt: new Date().toISOString()
   }
 
-  const handleCompile = async (content: string) => {
-    setLoading(true)
-    setError(null)
+  // Track if we've already loaded persisted data to avoid repeated loads
+  const loadedPersistedRef = React.useRef(false)
 
-    const response = await fetch(`${API_BASE_URL}/compile`, {
-      method: 'POST',
-      headers: apiHeaders(),
-      body: JSON.stringify({
-        content,
-        mode: 'quick',
-        language: language
-      })
-    }).catch((e: unknown) => {
-      throw new Error(e instanceof Error ? e.message : 'Unknown error')
-    })
-
-    if (!response.ok) {
-      throw new Error('Failed to compile')
+  // Load persisted IR data on mount (once)
+  React.useEffect(() => {
+    const loadPersistedData = async () => {
+      if (offlinePersistence.isReady && !loadedPersistedRef.current) {
+        loadedPersistedRef.current = true
+        const all = await offlinePersistence.getAll()
+        if (all.length > 0 && !result) {
+          // Load the most recent prompt (by key order, which matches creation order)
+          const latest = all[all.length - 1]
+          setResult(latest.value)
+        }
+      }
     }
-
-    const data = await response.json()
-    setResult(data)
-    setCurrentScreen('workspace')
-    setLoading(false)
-  }
+    loadPersistedData()
+  }, [offlinePersistence.isReady, offlinePersistence.getAll])
 
   const handleSetRateLimit = (limit: RateLimitStatus) => {
     setRateLimit(limit)
@@ -238,6 +278,11 @@ const App: React.FC = () => {
 
   const handleRefine = async () => {
     if (!refineFeedback.trim()) return
+    // Check if offline before attempting to refine
+    if (!navigator.onLine) {
+      setError('Cannot refine while offline. Please connect to the internet and try again.')
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -255,6 +300,17 @@ const App: React.FC = () => {
       }
       const data = await response.json() as RefineResponse
       setRefineResult(data)
+      // Persist refined IR to IndexedDB and update result state
+      if (offlinePersistence.isReady && result) {
+        const refinedResult: CompileResult = {
+          ...result,
+          ir: data.ir,
+        }
+        await offlinePersistence.set(refinedResult.id ?? `prompt-${Date.now()}`, refinedResult)
+        setResult(refinedResult)
+      }
+      // Reset wasOffline flag on successful online operation
+      resetWasOffline()
       setCurrentScreen('refine')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error')
@@ -273,6 +329,11 @@ const App: React.FC = () => {
 
   const handleDecompose = async () => {
     if (!decomposeContent.trim()) return
+    // Check if offline before attempting to decompose
+    if (!navigator.onLine) {
+      setError('Cannot decompose while offline. Please connect to the internet and try again.')
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -289,6 +350,8 @@ const App: React.FC = () => {
       }
       const data = await response.json()
       setDecomposeResult(data)
+      // Reset wasOffline flag on successful online operation
+      resetWasOffline()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error')
     } finally {
@@ -318,8 +381,16 @@ const App: React.FC = () => {
       autoConnect: false
     })
 
+    const { isOnline, resetWasOffline } = useOfflineStatus()
+
     const handleSubmit = async () => {
       if (!content.trim()) return
+
+      // Check if offline before attempting to compile
+      if (!isOnline) {
+        setSseError('Cannot compile while offline. Please connect to the internet and try again.')
+        return
+      }
 
       setSseLoading(true)
       setSseError(null)
@@ -352,9 +423,21 @@ const App: React.FC = () => {
 
         const data = await response.json()
         setPipelineState(data)
+        // Persist to IndexedDB for offline access
+        if (offlinePersistence.isReady) {
+          await offlinePersistence.set(data.id ?? `prompt-${Date.now()}`, data)
+        }
+        setResult(data)
+        // Reset wasOffline flag on successful online operation
+        resetWasOffline()
         setCurrentScreen('workspace')
       } catch (e) {
-        setSseError(e instanceof Error ? e.message : 'Unknown error')
+        // Check if error is due to network failure
+        if (!navigator.onLine) {
+          setSseError('Network connection lost. Please check your internet and try again.')
+        } else {
+          setSseError(e instanceof Error ? e.message : 'Unknown error')
+        }
       } finally {
         setSseLoading(false)
         stopStream()
@@ -400,7 +483,74 @@ const App: React.FC = () => {
             outputTokens: (pipelineState as any)?.tokensUsed?.output || 0,
             totalTokens: (pipelineState as any)?.tokensUsed?.total || 0,
             className: 'text-white text-sm'
-          })
+          }),
+          React.createElement(
+            'button',
+            {
+              className: 'theme-toggle p-2 rounded-md hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2',
+              onClick: () => {
+                // Cycle: light -> dark -> system -> light
+                const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light'
+                setTheme(next)
+              },
+              'aria-label': `Theme: ${theme} (click to change)`,
+              title: `Theme: ${theme === 'system' ? 'System (auto)' : theme} (click to cycle light/dark/system)`
+            },
+            theme === 'light'
+              ? // Sun icon
+                React.createElement('svg', {
+                  key: 'sun', className: 'w-5 h-5', fill: 'none', stroke: 'currentColor',
+                  strokeWidth: 2, viewBox: '0 0 24 24', 'aria-hidden': 'true'
+                },
+                  React.createElement('circle', { cx: 12, cy: 12, r: 4 }),
+                  React.createElement('path', { d: 'M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41' })
+                )
+              : theme === 'dark'
+                ? // Moon icon
+                  React.createElement('svg', {
+                    key: 'moon', className: 'w-5 h-5', fill: 'none', stroke: 'currentColor',
+                    strokeWidth: 2, viewBox: '0 0 24 24', 'aria-hidden': 'true'
+                  },
+                    React.createElement('path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' })
+                  )
+                : // System icon (monitor)
+                  React.createElement('svg', {
+                    key: 'system', className: 'w-5 h-5', fill: 'none', stroke: 'currentColor',
+                    strokeWidth: 2, viewBox: '0 0 24 24', 'aria-hidden': 'true'
+                  },
+                    React.createElement('rect', { x: 2, y: 3, width: 20, height: 14, rx: 2 }),
+                    React.createElement('path', { d: 'M8 21h8m-4-4v4' })
+                  )
+          ),
+          React.createElement(QuickExport, {
+              prompt: result?.prompt || '',
+              ir: result?.ir,
+              title: result?.title,
+              description: result?.description,
+              verdict: result?.verdict,
+              scores: result?.scores,
+              promptId: result?.ir?.id ?? 'prompt'
+            }),
+          React.createElement(OfflineIndicator, {}),
+          React.createElement(
+            'button',
+            {
+              className: 'btn-help p-2 rounded-md hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2',
+              onClick: () => alert('Keyboard Shortcuts:\n• Cmd/Ctrl+K — Focus search/input\n• Cmd/Ctrl+S — Save prompt\n• Cmd/Ctrl+C — Copy\n• Cmd/Ctrl+V — Paste\n• Cmd/Ctrl+/ — Open help\n• Cmd/Ctrl+Shift+D — Decompose prompt\n• Cmd/Ctrl+Shift+R — Refine prompt\n• Cmd/Ctrl+E — Quick export (markdown)'),
+              'aria-label': 'Open help and shortcuts',
+              title: 'Help and shortcuts (Cmd/Ctrl+/)'
+            },
+            React.createElement('svg', {
+              className: 'w-5 h-5',
+              fill: 'none',
+              stroke: 'currentColor',
+              viewBox: '0 0 24 24',
+              'aria-hidden': 'true'
+            },
+              React.createElement('circle', { cx: 12, cy: 12, r: 10 }),
+              React.createElement('path', { d: 'M12 16v-4M12 8h.01' })
+            )
+          )
         )
       ),
       React.createElement(
@@ -641,3 +791,14 @@ const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
 root.render(
   React.createElement(App)
 )
+
+// Phase 9.4: Register Service Worker for offline support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js').then((registration) => {
+      console.log('Service Worker registered with scope:', registration.scope)
+    }).catch((err) => {
+      console.error('Service Worker registration failed:', err)
+    })
+  })
+}

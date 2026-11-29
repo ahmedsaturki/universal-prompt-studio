@@ -2,6 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================================
+   Theme Variables - Light & Dark Mode
+   ============================================================================ */
+
+/* Light mode (default) */
+:root {
+  --color-bg: #f8fafc;
+  --color-bg-subtle: #f1f5f9;
+  --color-bg-card: #ffffff;
+  --color-bg-muted: #f8fafc;
+  --color-text: #0f172a;
+  --color-text-muted: #64748b;
+  --color-border: #e2e8f0;
+  --color-primary: #1e40af;
+  --color-primary-hover: #2563eb;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-info: #3b82f6;
+}
+
+/* Dark mode */
+.dark {
+  --color-bg: #0f172a;
+  --color-bg-subtle: #1e293b;
+  --color-bg-card: #1e2431;
+  --color-bg-muted: #334155;
+  --color-text: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-border: #334155;
+  --color-primary: #60a5fa;
+  --color-primary-hover: #93c5fd;
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-error: #f87171;
+  --color-info: #93c5fd;
+}
+
+/* Apply background based on theme */
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* Toggle button styling */
+.theme-toggle {
+  @apply inline-flex items-center gap-2 px-3 py-1 rounded-md text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2;
+}
+
+/* ============================================================================
+   End Theme Variables
+   ============================================================================ */
+
 @layer base {
   html {
     scroll-behavior: smooth;

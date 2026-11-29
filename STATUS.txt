@@ -1,0 +1,21 @@
+## Phase 9.4 Integration - DONE (review fixes applied)
+
+All features integrated and verified:
+
+✅ OfflineIndicator component - bottom-right, color-coded (green=online, red=offline)
+✅ useOfflineStatus() hook - navigator.onLine + online/offline event listeners
+✅ useOfflinePersistence() hook - IndexedDB persistence (sync queue removed: was a no-op)
+✅ Compile result persistence - auto-saves to IndexedDB via CaptureScreenWithSSE.handleSubmit
+   (fixed: previously wired into dead handleCompile path)
+✅ Refine result persistence - auto-saves refined IR to IndexedDB
+✅ Load persisted data on mount - most recent prompt loaded from IndexedDB (once via ref guard)
+✅ getAll() correctly pairs keys with values (fixed: previously remapped keys to indices)
+✅ IndexedDB functions useCallback-memoized (fixed: mount effect no longer fires every render)
+✅ Both stores created in single onupgradeneeded (storeNames option added)
+✅ Service Worker registration - /service-worker.js, scope /
+✅ TypeScript build - npm run build passes cleanly
+✅ Public exports - useOfflineStatus, useOfflinePersistence, OfflineIndicator
+
+Code review (CODE_REVIEW.md): all 2 High + 2 Medium findings fixed.
+
+Build: SUCCESS (tsc -b exits 0)
