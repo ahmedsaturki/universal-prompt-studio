@@ -230,6 +230,10 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - `postcss.config.js` / `tailwind.config.js` → `.cjs` (حل ESM/CJS conflict تحت `"type": "module"`)
 - `npm run build` (tsc -b) يمر بنجاح
 
+### 5.4 API Client Fix (committed in 3ba0728)
+- `packages/web-app/src/services/apiClient.ts`: `refine()` return type مصحح من `CompileResult` إلى `RefineResponse`-shaped object
+- يطابق العقد الفعلي لـ `POST /v1/refine` endpoint
+
 ---
 
 ## Next Phases (المخطط لاحقاً)
