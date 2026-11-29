@@ -319,7 +319,7 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 | Phase 5 | Refinement Iteration (UI + API) | ✅ مكتمل |
 | Phase 6 | Decomposition and test bench | ✅ مكتمل |
 | Phase 7 | Public API and key management | ✅ مكتمل |
-| Phase 8 | Desktop application (planned) | Planned |
+| Phase 8 | Desktop application (Electron) | ✅ مكتمل |
 
 ---
 
