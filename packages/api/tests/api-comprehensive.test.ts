@@ -1,6 +1,6 @@
 /**
  * Comprehensive API Test Suite for Prompt Studio v1
- * 
+ *
  * This test suite provides comprehensive coverage for all Prompt Studio API endpoints:
  * - Health check endpoint
  * - Compile endpoint (POST /v1/compile)
@@ -26,6 +26,12 @@
  * @author API Tester Agent
  */
 
+// Set environment variables BEFORE importing modules to ensure rate limiting is disabled
+process.env.RATE_LIMIT_MAX_REQUESTS = '100000'
+process.env.RATE_LIMIT_BURST_LIMIT = '100000'
+process.env.RATE_LIMIT_WINDOW_MS = '60000'
+process.env.RATE_LIMIT_BURST_WINDOW_MS = '1000'
+
 import { describe, it, before, after, beforeEach } from 'node:test'
 import { strict as assert } from 'node:assert/strict'
 import { createServer } from 'http'
@@ -50,12 +56,6 @@ let server: ReturnType<typeof createServer>
 // Invalid keys for testing authentication rejection
 const INVALID_API_KEY = 'sk_short'
 const WRONG_PREFIX_KEY = 'wrong_prefix_key_test_12345'
-
-// Disable rate limiting for comprehensive test suite (same as rfc-9457-compliance.test.ts)
-process.env.RATE_LIMIT_MAX_REQUESTS = '100000'
-process.env.RATE_LIMIT_BURST_LIMIT = '100000'
-process.env.RATE_LIMIT_WINDOW_MS = '60000'
-process.env.RATE_LIMIT_BURST_WINDOW_MS = '1000'
 
 // Helper to generate unique IDs
 function generateId(prefix: string = 'id'): string {
@@ -875,8 +875,40 @@ describe('Integration Tests', () => {
 })
 
 // ============================================================================
-// RFC 9457 Compliance Tests
+// Phase 10: Template Management Endpoint Tests
 // ============================================================================
+
+describe('Template Management Endpoints', () => {
+  it('should get template library with search', async () => {
+    const { response, data } = await authRequest('/v1/templates?search=test')
+    assert.equal(response.status, 200)
+    assert.ok(Array.isArray(data.templates), 'Templates should be an array')
+  })
+
+  it('should import templates', async () => {
+    const { response, data } = await authRequest('/v1/templates/import', {
+      method: 'POST',
+      body: JSON.stringify({
+        format: 'JSON',
+        data: JSON.stringify({ templates: [{ name: 'Imported Template', description: 'Desc', tags: [], category: 'Other' }] })
+      })
+    })
+    assert.equal(response.status, 201)
+    assert.ok(data.imported >= 0, 'Should return import count')
+  })
+
+  it('should export templates', async () => {
+    const { response, data } = await authRequest('/v1/templates/export', {
+      method: 'POST',
+      body: JSON.stringify({
+        format: 'JSON',
+        templateIds: []
+      })
+    })
+    assert.equal(response.status, 200)
+    assert.ok(data.exportData, 'Should return exported data')
+  })
+})
 
 describe('RFC 9457 Problem Details Compliance', () => {
   it('should return proper Problem Details format for validation errors', async () => {
