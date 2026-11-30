@@ -5,7 +5,7 @@
  * Phase 6 improvements: API versioning, rate limiting, security headers, SSE, validation.
  */
 
-import express, { Request, Response, NextFunction } from 'express'
+import express, { Request, Response, NextFunction, Application } from 'express'
 import helmet from 'helmet'
 import cors from 'cors'
 import { randomUUID } from 'crypto'
@@ -112,7 +112,7 @@ const corsMiddleware = createCorsMiddleware({
 })
 
 // Create Express app
-const app = express()
+const app: Application = express()
 const PORT = process.env.PORT || 3000
 
 // Create auth middleware instance

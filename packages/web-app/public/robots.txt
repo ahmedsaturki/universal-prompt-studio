@@ -1,0 +1,12 @@
+User-agent: *
+Disallow: /api/
+Disallow: /auth/
+Disallow: /test-bench/
+Disallow: /admin/
+Disallow: /_next/
+Disallow: /static/
+
+Allow: /
+Allow: /prompts/
+
+Sitemap: https://prompt-studio.vercel.app/sitemap.xml

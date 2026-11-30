@@ -133,7 +133,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           { className: 'space-y-3' },
           React.createElement(
             'label',
-            { className: 'block text-sm font-medium text-gray-700' },
+            { className: 'block text-sm font-medium text-text' },
             'Export Format'
           ),
           React.createElement(
@@ -150,7 +150,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     'flex-1 p-3 text-left rounded-lg border',
                     format === f.id
                       ? 'border-primary-500 bg-primary-50'
-                      : 'border-gray-200 bg-white hover:border-gray-300',
+                      : 'border-border bg-card hover:border-gray-300',
                     'transition-colors'
                   ].join(' ')
                 },
@@ -160,7 +160,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                   React.createElement(Badge, { variant: 'gray' }, f.id),
                   React.createElement('span', { className: 'text-sm' }, f.name)
                 ),
-                React.createElement('p', { className: 'text-xs text-gray-500 mt-1' }, f.description)
+                React.createElement('p', { className: 'text-xs text-muted mt-1' }, f.description)
               )
             )
           )
@@ -182,7 +182,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               type: 'text',
               value: exportTitle,
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => setExportTitle(e.target.value),
-              className: 'w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500',
+              className: 'w-full px-3 py-2 border border-border rounded-md focus:ring-primary-500',
               placeholder: 'Enter prompt title'
             })
           ),
@@ -199,7 +199,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               {
                 value: outputLanguage,
                 onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setOutputLanguage(e.target.value),
-                className: 'px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500'
+                className: 'px-3 py-2 border border-border rounded-md focus:ring-primary-500'
               },
               React.createElement('option', { value: 'en' }, 'English'),
               React.createElement('option', { value: 'ar' }, 'Arabic'),
@@ -233,7 +233,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
           { className: 'space-y-3' },
           React.createElement(
             'h4',
-            { className: 'text-sm font-medium text-gray-700' },
+            { className: 'text-sm font-medium text-text' },
             'Export Options'
           ),
           React.createElement(
@@ -267,13 +267,13 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         // Preview and actions
         React.createElement(
           'div',
-          { className: 'mt-6 pt-4 border-t border-gray-200 flex justify-between' },
+          { className: 'mt-6 pt-4 border-t border-border flex justify-between' },
           React.createElement(
             'button',
             {
               onClick: () => setShowPreview(!showPreview),
               type: 'button',
-              className: 'px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900'
+              className: 'px-3 py-1.5 text-sm text-muted hover:text-text'
             },
             showPreview ? 'Hide Preview' : 'Show Preview'
           ),

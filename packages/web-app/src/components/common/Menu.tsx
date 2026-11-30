@@ -69,7 +69,7 @@ export const Menu: React.FC<MenuProps> = ({
     'div',
     {
       'data-menu-root': true,
-      className: ['fixed z-50 min-w-max bg-white rounded-lg shadow-lg border border-gray-200', className].join(' '),
+      className: ['fixed z-50 min-w-max bg-card rounded-lg shadow-lg border border-border', className].join(' '),
       style: positionStyles[position]
     },
     React.createElement('div', { className: 'py-1' }, children)

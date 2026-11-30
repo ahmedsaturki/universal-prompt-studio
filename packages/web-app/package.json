@@ -8,7 +8,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json --outDir dist",
+    "build": "vite build",
     "dev": "vite",
     "preview": "vite preview",
     "test": "node dist/test/run-tests.js"
@@ -21,6 +21,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.2.1",

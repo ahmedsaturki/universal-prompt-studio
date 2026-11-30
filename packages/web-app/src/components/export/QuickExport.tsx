@@ -196,7 +196,7 @@ export const QuickExport: React.FC<QuickExportProps> = ({
               { key: group.label, className: 'py-1' },
               React.createElement(
                 'div',
-                { className: 'px-3 py-1.5 text-xs font-medium text-gray-500 uppercase tracking-wider' },
+                { className: 'px-3 py-1.5 text-xs font-medium text-muted uppercase tracking-wider' },
                 group.label
               ),
               group.formats.map((formatId) => {
@@ -208,9 +208,9 @@ export const QuickExport: React.FC<QuickExportProps> = ({
                     key: formatId,
                     type: 'button',
                     onClick: () => handleExport(formatId as ExportFormat),
-                    className: 'w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 focus:outline-none focus:bg-gray-100'
+                    className: 'w-full px-3 py-2 text-left text-sm text-text hover:bg-subtle flex items-center gap-2 focus:outline-none focus:bg-subtle'
                   },
-                  React.createElement('span', { className: 'font-mono text-xs text-gray-400' }, formatInfo.extension),
+                  React.createElement('span', { className: 'font-mono text-xs text-muted' }, formatInfo.extension),
                   React.createElement('span', null, formatInfo.name)
                 )
               })

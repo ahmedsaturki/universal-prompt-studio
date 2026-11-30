@@ -41,7 +41,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
         title: 'Test Bench Not Found',
         padding: 'lg'
       },
-        React.createElement('p', { className: 'text-gray-600' },
+        React.createElement('p', { className: 'text-muted' },
           'Create a test bench first to view results.'
         ),
         React.createElement(Button, {
@@ -95,20 +95,20 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
           'div',
           { className: 'grid grid-cols-1 md:grid-cols-4 gap-6' },
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-2xl font-bold text-gray-900' }, variantsCount),
-            React.createElement('p', { className: 'text-xs text-gray-500' }, 'Variants')
+            React.createElement('p', { className: 'text-2xl font-bold text-text' }, variantsCount),
+            React.createElement('p', { className: 'text-xs text-muted' }, 'Variants')
           ),
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-2xl font-bold text-gray-900' }, resultsCount),
-            React.createElement('p', { className: 'text-xs text-gray-500' }, 'Results')
+            React.createElement('p', { className: 'text-2xl font-bold text-text' }, resultsCount),
+            React.createElement('p', { className: 'text-xs text-muted' }, 'Results')
           ),
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-2xl font-bold text-green-600' }, metrics.passRate.toFixed(1) + '%'),
-            React.createElement('p', { className: 'text-xs text-gray-500' }, 'Pass Rate')
+            React.createElement('p', { className: 'text-2xl font-bold text-success' }, metrics.passRate.toFixed(1) + '%'),
+            React.createElement('p', { className: 'text-xs text-muted' }, 'Pass Rate')
           ),
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-2xl font-bold text-gray-900' }, metrics.avgScore.toFixed(1) + '/5'),
-            React.createElement('p', { className: 'text-xs text-gray-500' }, 'Avg Score')
+            React.createElement('p', { className: 'text-2xl font-bold text-text' }, metrics.avgScore.toFixed(1) + '/5'),
+            React.createElement('p', { className: 'text-xs text-muted' }, 'Avg Score')
           )
         )
       ),
@@ -125,7 +125,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
                 null,
                 React.createElement('div', { className: 'flex items-center gap-2 mb-2' },
                   React.createElement(Badge, { variant: 'primary' }, 'Running'),
-                  React.createElement('span', { className: 'text-sm text-gray-600' },
+                  React.createElement('span', { className: 'text-sm text-muted' },
                     `Progress: ${metrics.passRate.toFixed(1)}%`)
                 ),
                 React.createElement(ProgressBar, {
@@ -139,14 +139,14 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
                   'div',
                   { className: 'flex items-center gap-3' },
                   React.createElement(Badge, { variant: 'success' }, 'Completed'),
-                  React.createElement('span', { className: 'text-sm text-gray-600' },
+                  React.createElement('span', { className: 'text-sm text-muted' },
                     `Completed: ${new Date(testBench.completedAt || testBench.createdAt).toLocaleString()}`)
                 )
                 : React.createElement(
                   'div',
                   { className: 'flex items-center gap-3' },
                   React.createElement(Badge, { variant: 'gray' }, 'Idle'),
-                  React.createElement('span', { className: 'text-sm text-gray-600' },
+                  React.createElement('span', { className: 'text-sm text-muted' },
                     `Created: ${new Date(testBench.createdAt).toLocaleString()}`)
                 )
           ),
@@ -167,8 +167,8 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
       return React.createElement(
         'div',
         { className: 'text-center py-12' },
-        React.createElement('p', { className: 'text-gray-500' }, 'No variants defined'),
-        React.createElement('p', { className: 'text-sm text-gray-400 mt-2' }, 'Add variants to test different prompts')
+        React.createElement('p', { className: 'text-muted' }, 'No variants defined'),
+        React.createElement('p', { className: 'text-sm text-muted mt-2' }, 'Add variants to test different prompts')
       )
     }
     return React.createElement(
@@ -185,7 +185,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
               'div',
               { className: 'space-y-2' },
               React.createElement('div', { className: 'flex items-start justify-between' },
-                React.createElement('span', { className: 'text-xs font-mono text-gray-500' }, variant.id.slice(0, 8)),
+                React.createElement('span', { className: 'text-xs font-mono text-muted' }, variant.id.slice(0, 8)),
                 variant.tags && Object.keys(variant.tags).length > 0 && React.createElement(
                   'div',
                   { className: 'flex gap-1 mt-2 flex-wrap' },
@@ -197,7 +197,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
                   })
                 )
               ),
-              React.createElement('p', { className: 'text-sm text-gray-700 line-clamp-2' }, variant.input)
+              React.createElement('p', { className: 'text-sm text-text line-clamp-2' }, variant.input)
             )
           )
         )
@@ -212,8 +212,8 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
       return React.createElement(
         'div',
         { className: 'text-center py-12' },
-        React.createElement('p', { className: 'text-gray-500' }, 'No results yet'),
-        React.createElement('p', { className: 'text-sm text-gray-400 mt-2' }, 'Run tests to see results'),
+        React.createElement('p', { className: 'text-muted' }, 'No results yet'),
+        React.createElement('p', { className: 'text-sm text-muted mt-2' }, 'Run tests to see results'),
         React.createElement(Button, {
           onClick: onRunTests,
           className: 'mt-4',
@@ -241,16 +241,16 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
               'div',
               { className: 'flex items-center gap-3 mb-2' },
               React.createElement(VerdictBadge, { verdict: result.verdict || 'pending' }),
-              React.createElement('span', { className: 'text-xs text-gray-500' }, `Status: ${result.status}`),
+              React.createElement('span', { className: 'text-xs text-muted' }, `Status: ${result.status}`),
               result.durationMs && React.createElement(
                 'span',
-                { className: 'text-xs text-gray-500' }, `Duration: ${Math.round(result.durationMs)}ms`
+                { className: 'text-xs text-muted' }, `Duration: ${Math.round(result.durationMs)}ms`
               )
             ),
             result.score !== undefined && React.createElement(
               'div',
               { className: 'flex items-center gap-2 mb-2' },
-              React.createElement('p', { className: 'text-sm font-medium text-gray-700' }, `Score: ${result.score.toFixed(1)}/5`),
+              React.createElement('p', { className: 'text-sm font-medium text-text' }, `Score: ${result.score.toFixed(1)}/5`),
               React.createElement(ProgressBar, {
                 value: result.score,
                 max: 5,
@@ -261,11 +261,11 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
           ),
           isExpanded && React.createElement(
             'div',
-            { className: 'mt-4 pt-4 border-t border-gray-100' },
-            React.createElement('h4', { className: 'text-sm font-medium text-gray-700 mb-2' }, 'Result Details'),
+            { className: 'mt-4 pt-4 border-t border-border' },
+            React.createElement('h4', { className: 'text-sm font-medium text-text mb-2' }, 'Result Details'),
             result.output && React.createElement(
               'pre',
-              { className: 'bg-gray-50 p-3 rounded-md text-xs overflow-x-auto' },
+              { className: 'bg-muted p-3 rounded-md text-xs overflow-x-auto' },
               result.output
             )
           ),
@@ -277,7 +277,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
                 setExpandedResult(result.id === expandedResult ? null : result.id)
               },
               type: 'button',
-              className: 'text-xs text-gray-500 hover:text-gray-700'
+              className: 'text-xs text-muted hover:text-text'
             },
             isExpanded ? 'Collapse' : 'Expand'
           )
@@ -304,16 +304,16 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
           'div',
           { className: 'grid grid-cols-1 md:grid-cols-3 gap-6' },
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-3xl font-bold text-gray-900' }, metrics.passRate.toFixed(1) + '%'),
-            React.createElement('p', { className: 'text-sm text-gray-600' }, 'Pass Rate')
+            React.createElement('p', { className: 'text-3xl font-bold text-text' }, metrics.passRate.toFixed(1) + '%'),
+            React.createElement('p', { className: 'text-sm text-muted' }, 'Pass Rate')
           ),
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-3xl font-bold text-gray-900' }, metrics.totalTests),
-            React.createElement('p', { className: 'text-sm text-gray-600' }, 'Total Tests')
+            React.createElement('p', { className: 'text-3xl font-bold text-text' }, metrics.totalTests),
+            React.createElement('p', { className: 'text-sm text-muted' }, 'Total Tests')
           ),
           React.createElement('div', { className: 'text-center' },
-            React.createElement('p', { className: 'text-3xl font-bold text-gray-900' }, metrics.avgScore.toFixed(1) + '/5'),
-            React.createElement('p', { className: 'text-sm text-gray-600' }, 'Average Score')
+            React.createElement('p', { className: 'text-3xl font-bold text-text' }, metrics.avgScore.toFixed(1) + '/5'),
+            React.createElement('p', { className: 'text-sm text-muted' }, 'Average Score')
           )
         )
       ),
@@ -324,7 +324,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
           'div',
           { className: 'space-y-4' },
           React.createElement('div', { className: 'flex justify-between items-center' },
-            React.createElement('p', { className: 'text-sm text-gray-600' }, 'Average Test Duration'),
+            React.createElement('p', { className: 'text-sm text-muted' }, 'Average Test Duration'),
             React.createElement('p', { className: 'font-mono text-lg' }, `${Math.round(metrics.avgTestDurationMs)}ms`)
           ),
           React.createElement(ProgressBar, {
@@ -332,11 +332,11 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
             max: 100,
             showLabel: false
           }),
-          React.createElement('div', { className: 'flex justify-between text-sm text-gray-500' },
+          React.createElement('div', { className: 'flex justify-between text-sm text-muted' },
             React.createElement('span', null, '< 100ms'),
             React.createElement('span', null, '> 5000ms')
           ),
-          React.createElement('p', { className: 'text-xs text-gray-500 mt-2' },
+          React.createElement('p', { className: 'text-xs text-muted mt-2' },
             `Total test duration: ${(metrics.totalDurationMs / 1000).toFixed(2)}s (${(metrics.totalDurationMs / (metrics.totalTests || 1) / 1000).toFixed(3)}s per test)`)
         )
       ),
@@ -350,19 +350,19 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
             React.createElement('div', null,
               React.createElement('p', { className: 'text-xl font-semibold text-primary-600' },
                 metrics.tokens.total.toLocaleString()),
-              React.createElement('p', { className: 'text-xs text-gray-500' }, 'Total Tokens')
+              React.createElement('p', { className: 'text-xs text-muted' }, 'Total Tokens')
             ),
             React.createElement('div', null,
               React.createElement('p', { className: 'text-xl font-semibold text-secondary-600' },
                 (metrics.tokens.total / (metrics.totalTests || 1)).toFixed(0) + ' avg'),
-              React.createElement('p', { className: 'text-xs text-gray-500' }, 'Avg/Test')
+              React.createElement('p', { className: 'text-xs text-muted' }, 'Avg/Test')
             )
           ),
           React.createElement(
             'div',
-            { className: 'mt-4 h-2 bg-gray-200 rounded-full overflow-hidden' },
+            { className: 'mt-4 h-2 bg-subtle rounded-full overflow-hidden' },
             React.createElement('div', {
-              className: 'h-full bg-blue-500',
+              className: 'h-full bg-primary-600',
               style: {
                 width: `${Math.min(100, metrics.tokens.total / 10000)}%`
               }
@@ -389,8 +389,8 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
       React.createElement(
         'div',
         null,
-        React.createElement('h2', { className: 'text-2xl font-bold text-gray-900' }, testBench.name),
-        React.createElement('p', { className: 'text-gray-500 mt-1' },
+        React.createElement('h3', { className: 'text-2xl font-bold text-text' }, testBench.name),
+        React.createElement('p', { className: 'text-muted mt-1' },
           `Created: ${new Date(testBench.createdAt).toLocaleDateString()}`)
       ),
       React.createElement(
@@ -408,7 +408,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
     // Tabs
     React.createElement(
       'div',
-      { className: 'border-b border-gray-200 mb-6' },
+      { className: 'border-b border-subtle mb-6' },
       React.createElement(
         'nav',
         { className: '-mb-px flex space-x-8' },
@@ -423,7 +423,7 @@ export const TestBenchDashboard: React.FC<TestBenchDashboardProps> = ({
                 'py-2 px-1 border-b-2 font-medium text-sm',
                 activeTab === tab
                   ? 'border-primary-500 text-primary-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  : 'border-transparent text-muted hover:text-text hover:border-border'
               ].join(' ')
             },
             tab.charAt(0).toUpperCase() + tab.slice(1)

@@ -35,7 +35,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       }
       return React.createElement(
         'div',
-        { className: 'p-4 text-center text-gray-500' },
+        { className: 'p-4 text-center text-muted' },
         React.createElement('div', { className: 'text-4xl mb-2' }, '⚠️'),
         React.createElement('p', { className: 'font-medium' }, 'Something went wrong'),
         React.createElement(

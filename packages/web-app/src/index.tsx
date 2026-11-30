@@ -480,11 +480,17 @@ const App: React.FC = () => {
 
     return React.createElement(
       'div',
-      { className: 'min-h-screen bg-gray-50 flex flex-col', dir: rtl ? 'rtl' : 'ltr' },
+      { className: 'min-h-screen bg-subtle flex flex-col', dir: rtl ? 'rtl' : 'ltr' },
       React.createElement(
         'header',
         { className: 'bg-primary-600 text-white p-4 shadow-md flex items-center justify-between' },
         React.createElement('h1', { className: 'text-2xl font-bold' }, 'Prompt Studio'),
+        // Skip link for accessibility
+        React.createElement(
+          'a',
+          { href: '#main-content', className: 'sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-primary-600 focus:text-white' },
+          'Skip to main content'
+        ),
         React.createElement(
           'div',
           { className: 'flex items-center gap-3' },
@@ -497,7 +503,7 @@ const App: React.FC = () => {
           React.createElement(
             'button',
             {
-              className: 'theme-toggle p-2 rounded-md hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2',
+              className: 'theme-toggle p-2 rounded-md hover:bg-subtle/80 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
               onClick: () => {
                 // Cycle: light -> dark -> system -> light
                 const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light'
@@ -545,7 +551,7 @@ const App: React.FC = () => {
           React.createElement(
             'button',
             {
-              className: 'btn-help p-2 rounded-md hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2',
+              className: 'btn-help p-2 rounded-md hover:bg-subtle/80 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
               onClick: () => alert('Keyboard Shortcuts:\n• Cmd/Ctrl+K — Focus search/input\n• Cmd/Ctrl+S — Save prompt\n• Cmd/Ctrl+C — Copy\n• Cmd/Ctrl+V — Paste\n• Cmd/Ctrl+/ — Open help\n• Cmd/Ctrl+Shift+D — Decompose prompt\n• Cmd/Ctrl+Shift+R — Refine prompt\n• Cmd/Ctrl+E — Quick export (markdown)'),
               'aria-label': 'Open help and shortcuts',
               title: 'Help and shortcuts (Cmd/Ctrl+/)'
@@ -565,21 +571,21 @@ const App: React.FC = () => {
       ),
       React.createElement(
         'main',
-        { className: 'flex-1 max-w-3xl mx-auto w-full p-4' },
+        { id: 'main-content', className: 'flex-1 max-w-3xl mx-auto w-full p-4' },
         React.createElement(
           'div',
-          { className: 'bg-white rounded-lg shadow-sm p-6' },
-          React.createElement('h2', { className: 'text-xl font-semibold mb-4' }, 'Create a Prompt'),
+          { className: 'bg-card rounded-lg shadow-sm p-6' },
+          React.createElement('h2', { className: 'text-xl font-semibold mb-4 text-text' }, 'Create a Prompt'),
 
           // SSE Progress overlay
           isStreaming && pipelineState && React.createElement(
             'div',
-            { className: 'mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200' },
+            { className: 'mb-6 p-4 bg-muted rounded-lg border border-border' },
             React.createElement(
               'div',
               { className: 'flex items-center gap-3 mb-2' },
-              React.createElement('span', { className: 'text-blue-600' }, '⏳'),
-              React.createElement('span', { className: 'font-medium text-blue-800' }, 'Processing...')
+              React.createElement('span', { className: 'text-primary-600 dark:text-primary-400' }, '⏳'),
+              React.createElement('span', { className: 'font-medium text-primary-600 dark:text-primary-400' }, 'Processing...')
             ),
             React.createElement(PipelineTimeline, {
               stages: (pipelineState as any)?.pipelineState?.stages || [],
@@ -597,7 +603,7 @@ const App: React.FC = () => {
         ),
         React.createElement(
           'div',
-          { className: 'fixed bottom-0 w-full bg-white border-t shadow-lg p-4' },
+          { className: 'fixed bottom-0 w-full bg-card border-t border-border shadow-lg p-4' },
           React.createElement(
             'div',
             { className: 'max-w-3xl mx-auto flex gap-2 justify-end' },
@@ -641,8 +647,8 @@ const App: React.FC = () => {
     return React.createElement(
       'div',
       { className: 'p-4' },
-      React.createElement('h2', { className: 'text-xl font-semibold' }, 'Workspace'),
-      error && React.createElement('div', { className: 'text-red-500' }, error)
+      React.createElement('h2', { className: 'text-xl font-semibold text-text' }, 'Workspace'),
+      error && React.createElement('div', { className: 'text-red-600' }, error)
     )
   }
 
@@ -669,22 +675,22 @@ const App: React.FC = () => {
       return React.createElement(
         'div',
         { className: 'p-4' },
-        React.createElement('p', { className: 'text-gray-600' }, 'Please compile a prompt first to refine it.')
+        React.createElement('p', { className: 'text-muted' }, 'Please compile a prompt first to refine it.')
       )
     }
     return React.createElement(
       'div',
       { className: 'p-4' },
-      React.createElement('h2', { className: 'text-xl font-semibold' }, 'Refine Prompt'),
+      React.createElement('h2', { className: 'text-xl font-semibold text-text' }, 'Refine Prompt'),
       refineResult && React.createElement('div', { className: 'mb-4' },
         React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Refined IR'),
-        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, JSON.stringify(refineResult?.ir, null, 2))
+        React.createElement('pre', { className: 'bg-subtle p-3 rounded border border-border text-sm overflow-x-auto' }, JSON.stringify(refineResult?.ir, null, 2))
       ),
       refineResult && React.createElement('div', { className: 'mb-4' },
         React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Stage Results'),
-        refineResult?.results && React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, JSON.stringify(refineResult.results, null, 2))
+        refineResult?.results && React.createElement('pre', { className: 'bg-subtle p-3 rounded border border-border text-sm overflow-x-auto' }, JSON.stringify(refineResult.results, null, 2))
       ),
-      !refineResult && React.createElement('p', { className: 'text-gray-600' }, 'Enter feedback to refine the prompt'),
+      !refineResult && React.createElement('p', { className: 'text-muted' }, 'Enter feedback to refine the prompt'),
       React.createElement('textarea', {
         value: refineFeedback,
         onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setRefineFeedback(e.target.value),
@@ -709,16 +715,16 @@ const App: React.FC = () => {
     return React.createElement(
       'div',
       { className: 'p-4' },
-      React.createElement('h2', { className: 'text-xl font-semibold' }, 'Decompose Prompt'),
+      React.createElement('h2', { className: 'text-xl font-semibold text-text' }, 'Decompose Prompt'),
       decomposeResult && React.createElement('div', { className: 'mb-4' },
-        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Decomposition Steps'),
-        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-xs overflow-x-auto' }, JSON.stringify(decomposeResult?.steps, null, 2))
+        React.createElement('h3', { className: 'text-lg font-medium mb-3 text-text' }, 'Decomposition Steps'),
+        React.createElement('pre', { className: 'bg-card p-3 rounded border border-border text-xs overflow-x-auto' }, JSON.stringify(decomposeResult?.steps, null, 2))
       ),
       decomposeResult && React.createElement('div', { className: 'mb-4' },
-        React.createElement('h3', { className: 'text-lg font-medium mb-3' }, 'Generated IR'),
-        React.createElement('pre', { className: 'bg-white p-3 rounded border border-gray-200 text-sm overflow-x-auto' }, JSON.stringify(decomposeResult?.ir, null, 2))
+        React.createElement('h3', { className: 'text-lg font-medium mb-3 text-text' }, 'Generated IR'),
+        React.createElement('pre', { className: 'bg-card p-3 rounded border border-border text-sm overflow-x-auto' }, JSON.stringify(decomposeResult?.ir, null, 2))
       ),
-      !decomposeResult && React.createElement('p', { className: 'text-gray-600' }, 'Enter prompt content to decompose'),
+      !decomposeResult && React.createElement('p', { className: 'text-muted' }, 'Enter prompt content to decompose'),
       React.createElement('textarea', {
         value: decomposeContent,
         onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setDecomposeContent(e.target.value),
@@ -754,7 +760,7 @@ const App: React.FC = () => {
           {
             fallback: React.createElement(
               'div',
-              { className: 'p-4 text-gray-500', role: 'status', 'aria-live': 'polite' },
+              { className: 'p-4 text-muted', role: 'status', 'aria-live': 'polite' },
               'Loading...'
             )
           },

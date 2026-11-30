@@ -28,23 +28,23 @@ export function OfflineIndicator({ isOnline, wasOffline, onSync, showNetworkOnly
       <div className="flex items-center gap-1">
         {isOnline ? (
           <>
-            <svg className="w-4 h-4 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 text-success" fill="currentColor" viewBox="0 0 24 24">
               <path d="M9 12l2 2 4-4M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
             </svg>
-            <span className="text-sm font-medium text-green-800">Online</span>
+            <span className="text-sm font-medium text-success">Online</span>
           </>
         ) : (
           <>
             <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h-2v-2h2V7h2v6h2v2h-2v6z"/>
             </svg>
-            <span className="text-sm font-medium text-red-800">Offline</span>
+            <span className="text-sm font-medium text-danger">Offline</span>
           </>
         )}
       </div>
       {wasOffline && isOnline && (
         <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-600">Was offline</span>
+          <span className="text-xs text-muted">Was offline</span>
           <button
             type="button"
             onClick={onSync}
@@ -56,7 +56,7 @@ export function OfflineIndicator({ isOnline, wasOffline, onSync, showNetworkOnly
         </div>
       )}
       {wasOffline && !isOnline && (
-        <span className="text-xs text-gray-600">Working offline</span>
+        <span className="text-xs text-muted">Working offline</span>
       )}
     </div>
   )

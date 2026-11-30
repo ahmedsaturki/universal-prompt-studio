@@ -67,12 +67,12 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
         { className: 'flex justify-between items-center mb-2' },
         React.createElement(
           'span',
-          { className: 'text-sm font-medium text-gray-700' },
+          { className: 'text-sm font-medium text-text' },
           'Pipeline Progress'
         ),
         React.createElement(
           'span',
-          { className: 'text-sm text-gray-500' },
+          { className: 'text-sm text-muted' },
           `${Math.round(totalProgress)}%`
         )
       ),
@@ -86,7 +86,7 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
     // Token usage indicator
     showTokens && tokensUsed && React.createElement(
       'div',
-      { className: 'mb-6 p-3 bg-gray-50 rounded-lg flex items-center justify-between' },
+      { className: 'mb-6 p-3 bg-subtle rounded-lg flex items-center justify-between' },
       React.createElement(
         'div',
         { className: 'flex items-center gap-4 text-sm' },
@@ -104,7 +104,7 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
         ),
         React.createElement(
           'span',
-          { className: 'text-gray-500' },
+          { className: 'text-muted' },
           `Total: ${(tokensUsed.input + tokensUsed.output).toLocaleString()}`
         )
       )
@@ -121,10 +121,10 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
         const hasProgress = stage?.progress && stage.progress < 100
 
         const getStatusColor = () => {
-          if (isFailed) return 'bg-red-500'
-          if (isCompleted) return 'bg-green-500'
+          if (isFailed) return 'bg-red-600'
+          if (isCompleted) return 'bg-success'
           if (isCurrent) return 'bg-primary-600'
-          return 'bg-gray-300'
+          return 'bg-subtle'
         }
 
         const getBadgeVariant = () => {
@@ -142,7 +142,7 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
               'flex items-center p-3 border rounded-lg transition-all',
               isCurrent
                 ? 'border-primary-300 bg-primary-50 ring-1 ring-primary-200'
-                : 'border-gray-200 bg-white',
+                : 'border-border bg-card',
               onStageClick && 'cursor-pointer hover:shadow-md'
             ].join(' ')
           },
@@ -177,7 +177,7 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
                 {
                   className: [
                     'font-medium text-sm',
-                    isCurrent ? 'text-primary-900' : 'text-gray-900'
+                    isCurrent ? 'text-primary-600' : 'text-text'
                   ].join(' ')
                 },
                 STAGE_LABELS[stageId] || stageId),
@@ -186,7 +186,7 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
             // Duration
             stage?.durationMs && React.createElement(
               'p',
-              { className: 'text-xs text-gray-500 mt-1' },
+              { className: 'text-xs text-muted mt-1' },
               `Duration: ${Math.round(stage.durationMs)}ms`
             ),
             // Warnings
@@ -196,7 +196,7 @@ export const PipelineTimeline: React.FC<PipelineTimelineProps> = ({
               stage.warnings.map((w, i) =>
                 React.createElement(
                   'span',
-                  { key: i, className: 'text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded' },
+                  { key: i, className: 'text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded' },
                   w
                 )
               )

@@ -68,7 +68,7 @@ export const Modal: React.FC<ModalProps> = ({
         'div',
         {
           className: [
-            'bg-white rounded-lg shadow-xl w-full',
+            'bg-card rounded-lg shadow-xl w-full',
             sizeClasses[size],
             'focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2'
           ].join(' '),
@@ -85,16 +85,16 @@ export const Modal: React.FC<ModalProps> = ({
         },
         showHeader && title && React.createElement(
           'div',
-          { className: 'px-6 py-4 border-b border-gray-200 rounded-t-lg flex items-center justify-between' },
+          { className: 'px-6 py-4 border-b border-border rounded-t-lg flex items-center justify-between' },
           React.createElement('h2', {
             id: 'modal-title',
-            className: 'text-xl font-semibold text-gray-900'
+            className: 'text-xl font-semibold text-text'
           }, title),
           React.createElement(
             'button',
             {
               onClick: onClose,
-              className: 'text-gray-400 hover:text-gray-600 transition-colors',
+              className: 'text-muted hover:text-text transition-colors',
               'aria-label': 'Close modal',
               type: 'button'
             },
@@ -118,7 +118,7 @@ export const Modal: React.FC<ModalProps> = ({
         ),
         footer && React.createElement(
           'div',
-          { className: 'px-6 py-4 border-t border-gray-200 rounded-b-lg flex justify-end gap-3' },
+          { className: 'px-6 py-4 border-t border-border rounded-b-lg flex justify-end gap-3' },
           footer
         )
       )

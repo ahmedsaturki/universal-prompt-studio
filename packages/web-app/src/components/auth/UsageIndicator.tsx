@@ -38,12 +38,12 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
       'div',
       {
         className: [
-          'flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-full text-xs',
+          'flex items-center gap-2 px-3 py-1.5 bg-subtle rounded-full text-xs',
           className
         ].join(' ')
       },
       React.createElement('span', { className: 'font-mono' }, `${formattedTotal} tok`),
-      showCost && React.createElement('span', { className: 'text-gray-600' }, `$${estimatedCost.toFixed(4)}`)
+      showCost && React.createElement('span', { className: 'text-muted' }, `$${estimatedCost.toFixed(4)}`)
     )
   }
 
@@ -51,7 +51,7 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
     'div',
     {
       className: [
-        'bg-white border border-gray-200 rounded-lg p-4 shadow-sm',
+        'bg-subtle border border-subtle rounded-lg p-4 shadow-sm',
         className
       ].join(' ')
     },
@@ -60,12 +60,12 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
       { className: 'flex items-center justify-between mb-3' },
       React.createElement(
         'h4',
-        { className: 'text-sm font-medium text-gray-700' },
+        { className: 'text-sm font-medium text-text' },
         'Token Usage'
       ),
       React.createElement(
         'span',
-        { className: 'text-xs text-gray-500' },
+        { className: 'text-xs text-muted' },
         new Date().toISOString().split('T')[0]
       )
     ),
@@ -76,26 +76,26 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
         'div',
         null,
         React.createElement('div', { className: 'text-xl font-semibold text-primary-600' }, formattedInput),
-        React.createElement('p', { className: 'text-xs text-gray-500' }, 'Input')
+        React.createElement('p', { className: 'text-xs text-muted' }, 'Input')
       ),
       React.createElement(
         'div',
         null,
         React.createElement('div', { className: 'text-xl font-semibold text-secondary-600' }, formattedOutput),
-        React.createElement('p', { className: 'text-xs text-gray-500' }, 'Output')
+        React.createElement('p', { className: 'text-xs text-muted' }, 'Output')
       ),
       React.createElement(
         'div',
         null,
         React.createElement('div', { className: 'text-xl font-semibold text-green-600' }, formattedTotal),
-        React.createElement('p', { className: 'text-xs text-gray-500' }, 'Total')
+        React.createElement('p', { className: 'text-xs text-muted' }, 'Total')
       )
     ),
     showCost && React.createElement(
       'div',
-      { className: 'mt-3 pt-3 border-t border-gray-100 flex items-center justify-between' },
-      React.createElement('span', { className: 'text-xs text-gray-600' }, 'Estimated Cost'),
-      React.createElement('span', { className: 'font-medium text-gray-900' }, formattedCost)
+      { className: 'mt-3 pt-3 border-t border-border flex items-center justify-between' },
+      React.createElement('span', { className: 'text-xs text-muted' }, 'Estimated Cost'),
+      React.createElement('span', { className: 'font-medium text-text' }, formattedCost)
     )
   )
 }
@@ -130,18 +130,18 @@ export const TokenMeter: React.FC<TokenMeterProps> = ({
       { className: 'flex justify-between items-center mb-1' },
       React.createElement(
         'span',
-        { className: 'text-xs text-gray-500' },
+        { className: 'text-xs text-muted' },
         'Total Tokens: ' + total.toLocaleString()
       ),
       React.createElement(
         'span',
-        { className: 'text-xs text-gray-600' },
+        { className: 'text-xs text-muted' },
         `${percentage.toFixed(0)}%`
       )
     ),
     React.createElement(
       'div',
-      { className: 'w-full bg-gray-200 rounded-full h-2' },
+      { className: 'w-full bg-subtle rounded-full h-2' },
       React.createElement(
         'div',
         {

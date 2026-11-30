@@ -45,14 +45,14 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   }
 
   const animatedClasses = animated ? 'progress-bar-animated' : ''
-  const stripedClasses = striped ? 'bg-gradient-to-r from-gray-200 via-gray-300 to-gray-200' : ''
+  const stripedClasses = striped ? 'bg-gradient-to-r from-border via-border/50 to-border' : ''
 
   return React.createElement(
     React.Fragment,
     null,
     React.createElement(
       'div',
-      { className: 'w-full bg-gray-200 rounded-full overflow-hidden' },
+      { className: 'w-full bg-subtle rounded-full overflow-hidden' },
       React.createElement(
         'div',
         {
@@ -69,7 +69,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     ),
     showLabel && React.createElement(
       'div',
-      { className: 'flex justify-between items-center mt-1 text-xs text-gray-500' },
+      { className: 'flex justify-between items-center mt-1 text-xs text-muted' },
       React.createElement('span', null, label || `${Math.round(percentage)}%`),
       React.createElement('span', { className: 'font-mono' }, `${Math.round(value)} / ${max}`)
     )
@@ -95,10 +95,10 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
     const isCompletedStep = step.status === 'completed'
     const isFailed = step.status === 'failed'
 
-    if (isFailed) return 'bg-red-500'
+    if (isFailed) return 'bg-red-600'
     if (isActive || step.status === 'active') return 'bg-primary-600'
-    if (isCompletedStep) return 'bg-green-500'
-    return 'bg-gray-300'
+    if (isCompletedStep) return 'bg-success'
+    return 'bg-border'
   }
 
   const getStepLabelClass = (step: { id: string; label: string; status: 'pending' | 'active' | 'completed' | 'failed' }) => {
@@ -108,8 +108,8 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
 
     if (isFailed) return 'text-red-600'
     if (isActive) return 'text-primary-600 font-medium'
-    if (isCompletedStep) return 'text-green-600'
-    return 'text-gray-500'
+    if (isCompletedStep) return 'text-success'
+    return 'text-muted'
   }
 
   const stepIndicator = (step: { id: string; label: string; status: 'pending' | 'active' | 'completed' | 'failed' }, index: number) => {
@@ -156,7 +156,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
         ),
         isConnector && React.createElement(
           'div',
-          { className: 'absolute left-4 top-8 bottom-0 w-0.5 bg-gray-200' },
+          { className: 'absolute left-4 top-8 bottom-0 w-0.5 bg-border' },
           null
         )
       )
@@ -214,7 +214,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
             {
               className: [
                 'h-0.5 flex-1',
-                isPast ? 'bg-gray-300' : 'bg-gray-200'
+                isPast ? 'bg-border' : 'bg-subtle'
               ].join(' ')
             },
             null

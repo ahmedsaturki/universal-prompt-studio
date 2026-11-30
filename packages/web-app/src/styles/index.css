@@ -103,4 +103,81 @@ body {
     display: none;
     visibility: hidden;
   }
+
+  /* Theme-aware background and border utilities */
+  .bg-card {
+    background-color: var(--color-bg-card);
+  }
+
+  .bg-muted {
+    background-color: var(--color-bg-muted);
+  }
+
+  .bg-subtle {
+    background-color: var(--color-bg-subtle);
+  }
+
+  .border-border {
+    border-color: var(--color-border);
+  }
+
+  .text-text {
+    color: var(--color-text);
+  }
+
+  .text-muted {
+    color: var(--color-text-muted);
+  }
+
+  .text-success {
+    color: var(--color-success);
+  }
+
+  .text-danger {
+    color: var(--color-error);
+  }
+
+  .bg-success {
+    background-color: var(--color-success);
+  }
+
+  .bg-danger {
+    background-color: var(--color-error);
+  }
+
+  .bg-primary-50 {
+    background-color: theme('colors.primary.50');
+  }
+
+  .text-primary-600 {
+    color: theme('colors.primary.600');
+  }
+
+  .border-primary-300 {
+    border-color: theme('colors.primary.300');
+  }
+
+  .ring-primary-200 {
+    --tw-ring-color: theme('colors.primary.200');
+  }
+
+  .ring-primary-500 {
+    --tw-ring-color: theme('colors.primary.500');
+  }
+
+  .bg-primary-500 {
+    background-color: theme('colors.primary.500');
+  }
+
+  .text-primary-500 {
+    color: theme('colors.primary.500');
+  }
+
+  .bg-red-600 {
+    background-color: theme('colors.red.600');
+  }
+
+  .text-red-600 {
+    color: theme('colors.red.600');
+  }
 }

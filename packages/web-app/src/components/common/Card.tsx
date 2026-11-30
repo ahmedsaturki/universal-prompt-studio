@@ -35,9 +35,9 @@ export const Card: React.FC<CardProps> = ({
   }
 
   const variantClasses = {
-    default: 'bg-white border border-gray-200',
-    outlined: 'bg-white border-2 border-gray-200',
-    elevated: 'bg-white border border-gray-200 shadow-md',
+    default: 'bg-card border border-border',
+    outlined: 'bg-card border-2 border-border',
+    elevated: 'bg-card border border-border shadow-md',
     ghost: 'bg-transparent border border-transparent'
   }
 
@@ -58,14 +58,14 @@ export const Card: React.FC<CardProps> = ({
           'div',
           { className: 'flex items-start mb-4' },
           icon && React.createElement('div', { className: 'flex-shrink-0 mr-3' }, icon),
-          title && React.createElement('h3', { className: 'text-lg font-semibold text-gray-900' }, title)
+          title && React.createElement('h3', { className: 'text-lg font-semibold text-text' }, title)
         )
       : null,
     header,
     children,
     footer && React.createElement(
       'div',
-      { className: 'mt-4 pt-4 border-t border-gray-100' },
+      { className: 'mt-4 pt-4 border-t border-border' },
       footer
     )
   )

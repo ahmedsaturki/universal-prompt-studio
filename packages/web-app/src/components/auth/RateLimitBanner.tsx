@@ -142,7 +142,7 @@ export const RateLimitBanner: React.FC<RateLimitBannerProps> = ({
           'div',
           { className: 'w-16 ml-3' },
           React.createElement('div', {
-            className: 'w-full bg-gray-200 rounded-full h-2',
+            className: 'w-full bg-subtle rounded-full h-2',
           },
             React.createElement('div', {
               className: [
