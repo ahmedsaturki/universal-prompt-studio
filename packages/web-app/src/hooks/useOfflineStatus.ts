@@ -13,21 +13,40 @@ export interface OfflineStatus {
 
 export function useOfflineStatus(): OfflineStatus & { resetWasOffline: () => void } {
   const [isOnline, setIsOnline] = React.useState(() => navigator.onLine)
-  const [wasOffline, setWasOffline] = React.useState(false)
+  const [wasOffline, setWasOffline] = React.useState(() => {
+    // Persist "was offline" across reloads via sessionStorage
+    if (typeof window !== 'undefined') {
+      const flag = sessionStorage.getItem('prompt-studio-was-offline')
+      if (flag === 'true') {
+        sessionStorage.removeItem('prompt-studio-was-offline')
+        return true
+      }
+    }
+    return false
+  })
 
   const resetWasOffline = React.useCallback(() => {
     setWasOffline(false)
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('prompt-studio-was-offline')
+    }
   }, [])
 
   React.useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true)
       setWasOffline(true)
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('prompt-studio-was-offline', 'true')
+      }
     }
 
     const handleOffline = () => {
       setIsOnline(false)
       setWasOffline(true)
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('prompt-studio-was-offline', 'true')
+      }
     }
 
     window.addEventListener('online', handleOnline)

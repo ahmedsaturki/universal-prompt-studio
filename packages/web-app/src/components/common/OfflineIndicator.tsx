@@ -4,23 +4,18 @@
  */
 
 import React from 'react'
-import { useOfflineStatus } from './../../hooks/useOfflineStatus'
 
 interface OfflineIndicatorProps {
+  isOnline: boolean
+  wasOffline: boolean
+  onSync: () => void
   showNetworkOnly?: boolean
   className?: string
-  onSync?: () => void
 }
 
-export function OfflineIndicator({ showNetworkOnly = false, className = '', onSync }: OfflineIndicatorProps) {
-  const { isOnline, wasOffline, resetWasOffline } = useOfflineStatus()
+export function OfflineIndicator({ isOnline, wasOffline, onSync, showNetworkOnly = false, className = '' }: OfflineIndicatorProps) {
 
   if (showNetworkOnly && isOnline) return null
-
-  const handleSync = () => {
-    if (onSync) onSync()
-    resetWasOffline()
-  }
 
   return (
     <div
@@ -52,7 +47,7 @@ export function OfflineIndicator({ showNetworkOnly = false, className = '', onSy
           <span className="text-xs text-gray-600">Was offline</span>
           <button
             type="button"
-            onClick={handleSync}
+            onClick={onSync}
             className="text-xs px-2 py-1 bg-green-100 text-green-800 rounded hover:bg-green-200 transition-colors"
             title="Mark as synced"
           >

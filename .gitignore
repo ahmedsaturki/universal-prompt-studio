@@ -90,6 +90,7 @@ tsc_output.txt
 data/
 *.json
 *.py
+!packages/web-app/tests/*.py
 *.mjs
 *.js
 !packages/web-app/public/service-worker.js

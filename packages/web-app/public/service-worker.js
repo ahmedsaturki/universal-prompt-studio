@@ -52,9 +52,36 @@ self.addEventListener('activate', (event) => {
           })
         )
       )
+      .then(() => warmAssetCache())
       .then(() => self.clients.claim())
   )
 })
+
+/**
+ * Warm the runtime asset cache from the pre-cached HTML shell.
+ * First-load asset requests happen before the SW controls the page, so they
+ * are never captured by the fetch handler. Without this warmup, an offline
+ * reload serves the cached HTML but fails to load the JS bundle.
+ */
+async function warmAssetCache() {
+  try {
+    const cache = await caches.open(CACHE_NAME)
+    const htmlResponse = await cache.match('/index.html')
+    if (!htmlResponse) return
+    const html = await htmlResponse.text()
+    const urls = [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)].map((m) => m[1])
+    await Promise.all(
+      urls.map((url) =>
+        cache.add(url).catch(() => {
+          // Best effort: skip assets that cannot be fetched during warmup
+        })
+      )
+    )
+    console.log('Service Worker: Warmed asset cache with', urls.length, 'assets')
+  } catch (err) {
+    console.warn('Service Worker: Asset warmup skipped', err)
+  }
+}
 
 self.addEventListener('fetch', (event) => {
   // Only handle GET requests
@@ -82,7 +109,7 @@ self.addEventListener('fetch', (event) => {
           return response
         })
         .catch(async () => {
-          const cachedResponse = await caches.match(event.request)
+          const cachedResponse = await caches.match(event.request, { ignoreVary: true })
           if (cachedResponse) return cachedResponse
           return new Response(
             '<!DOCTYPE html><html><head><title>Offline - Prompt Studio</title>' +
@@ -104,7 +131,7 @@ self.addEventListener('fetch', (event) => {
 
   // Other assets (JS, CSS, images, fonts) - cache first, then network
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
+    caches.match(event.request, { ignoreVary: true }).then((cachedResponse) => {
       if (cachedResponse) return cachedResponse
       return fetch(event.request).then((response) => {
         const responseClone = response.clone()

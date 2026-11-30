@@ -381,7 +381,7 @@ const App: React.FC = () => {
       autoConnect: false
     })
 
-    const { isOnline, resetWasOffline } = useOfflineStatus()
+    const { isOnline, wasOffline, resetWasOffline } = useOfflineStatus()
 
     const handleSubmit = async () => {
       if (!content.trim()) return
@@ -531,7 +531,7 @@ const App: React.FC = () => {
               scores: result?.scores,
               promptId: result?.ir?.id ?? 'prompt'
             }),
-          React.createElement(OfflineIndicator, {}),
+          React.createElement(OfflineIndicator, { isOnline, wasOffline, onSync: resetWasOffline }),
           React.createElement(
             'button',
             {
