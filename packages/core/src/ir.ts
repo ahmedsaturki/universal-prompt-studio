@@ -5,7 +5,7 @@
  * IR v1 is the initial stable schema.
  */
 
-export const IR_SCHEMA_VERSION = '1.0.0' as const
+export const IR_SCHEMA_VERSION = "1.0.0" as const;
 
 // ============================================================================
 // Core IR Types
@@ -13,119 +13,119 @@ export const IR_SCHEMA_VERSION = '1.0.0' as const
 
 export interface PromptIR {
   /** Schema version of this IR document */
-  readonly schemaVersion: typeof IR_SCHEMA_VERSION
+  readonly schemaVersion: typeof IR_SCHEMA_VERSION;
 
   /** Unique identifier for this IR (derived from content hash) */
-  readonly id: string
+  readonly id: string;
 
   /** Hash of the source input that generated this IR */
-  readonly sourceHash: string
+  readonly sourceHash: string;
 
   /** Language of the rendered output */
-  outputLanguage: string
+  outputLanguage: string;
 
   /** Core intent extracted from the input */
-  intent: Intent
+  intent: Intent;
 
   /** Target specification (what format to render to) */
-  target: TargetReference
+  target: TargetReference;
 
   /** Model routing for compilation stage */
-  compileRoute?: ModelRoute
+  compileRoute?: ModelRoute;
 
   /** Metadata tags */
-  tags: Record<string, string | string[]>
+  tags: Record<string, string | string[]>;
 
   /** Created timestamp (ISO 8601) */
-  createdAt: string
+  createdAt: string;
 
   /** Last modified timestamp (ISO 8601) */
-  updatedAt: string
+  updatedAt: string;
 
   /** Rendered output content (populated by compile stage) */
-  rendered?: string
+  rendered?: string;
 
   /** Critique result (populated by critique stage) */
-  critiqueResult?: CritiqueResult
+  critiqueResult?: CritiqueResult;
 
   /** Provenance links for the rendered output */
-  provenance?: ProvenanceLink[]
+  provenance?: ProvenanceLink[];
 }
 
 export interface Intent {
   /** Primary goal in the user's language */
-  goal: string
+  goal: string;
 
   /** Who the output is for (audience) */
-  audience: string
+  audience: string;
 
   /** Definition of "done" - expected output shape */
-  successCriteria: string
+  successCriteria: string;
 
   /** Hard constraints that must be met */
-  constraints: Constraint[]
+  constraints: Constraint[];
 
   /** Soft preferences (desired but not required) */
-  preferences: Preference[]
+  preferences: Preference[];
 
   /** What explicitly should NOT be done */
-  nonGoals: string[]
+  nonGoals: string[];
 
   /** Known unknowns / gaps in the request */
-  knownUnknowns: Gap[]
+  knownUnknowns: Gap[];
 
   /** Detected contradictions in the request */
-  contradictions: Contradiction[]
+  contradictions: Contradiction[];
 
   /** Likely failure modes */
-  failureModes: string[]
+  failureModes: string[];
 }
 
 export interface Constraint {
   /** Constraint description */
-  description: string
+  description: string;
 
   /** Source: 'user' if explicitly stated, 'inferred' if inferred */
-  source: 'user' | 'inferred'
+  source: "user" | "inferred";
 
   /** Confidence level (0-1) */
-  confidence: number
+  confidence: number;
 }
 
 export interface Preference {
   /** Preference description */
-  description: string
+  description: string;
 
   /** Source: 'user' if explicitly stated, 'inferred' if inferred */
-  source: 'user' | 'inferred'
+  source: "user" | "inferred";
 
   /** Weight: 1-10, higher is stronger preference */
-  weight: number
+  weight: number;
 }
 
 export interface Gap {
   /** Gap description */
-  description: string
+  description: string;
 
   /** Whether this gap blocks compilation */
-  blocking: boolean
+  blocking: boolean;
 
   /** Proposed default if available */
-  defaultValue?: string
+  defaultValue?: string;
 
   /** Confidence that the default is appropriate (0-1) */
-  confidence: number
+  confidence: number;
 }
 
 export interface Contradiction {
   /** Conflicting statements */
-  statements: string[]
+  statements: string[];
 
   /** Resolution approach */
-  resolution: string
+  resolution: string;
 
   /** Confidence level (0-1) */
-  confidence: number
+  confidence: number;
 }
 
 // ============================================================================
@@ -134,51 +134,51 @@ export interface Contradiction {
 
 export interface TargetReference {
   /** Target ID from the catalog */
-  id: string
+  id: string;
 
   /** Version of the target definition */
-  version: string
+  version: string;
 
   /** Language-specific options if applicable */
-  options?: Record<string, unknown>
+  options?: Record<string, unknown>;
 }
 
 export interface TargetDefinition {
-  id: string
-  version: string
-  name: string
-  description: string
-  constraints: TargetConstraints
-  template: string // Template for rendering
-  requiredFields: string[]
-  optionalFields: string[]
+  id: string;
+  version: string;
+  name: string;
+  description: string;
+  constraints: TargetConstraints;
+  template: string; // Template for rendering
+  requiredFields: string[];
+  optionalFields: string[];
 }
 
 export interface TargetConstraints {
-  maxLength?: number
-  maxTokens?: number
-  supportsMultiLanguage?: boolean
-  requiresSuccessCriteria?: boolean
+  maxLength?: number;
+  maxTokens?: number;
+  supportsMultiLanguage?: boolean;
+  requiresSuccessCriteria?: boolean;
 }
 
 // ============================================================================
 // Model Routing
 // ============================================================================
 
-export type ModelTier = 'fast' | 'strong' | 'reasoning'
+export type ModelTier = "fast" | "strong" | "reasoning";
 
 export interface ModelRoute {
   /** Provider ID (e.g., 'anthropic', 'openai') */
-  provider: string
+  provider: string;
 
   /** Model ID */
-  model: string
+  model: string;
 
   /** Tier for routing */
-  tier: ModelTier
+  tier: ModelTier;
 
   /** Any special parameters */
-  params?: Record<string, unknown>
+  params?: Record<string, unknown>;
 }
 
 // ============================================================================
@@ -187,19 +187,19 @@ export interface ModelRoute {
 
 export interface ProvenanceLink {
   /** Character span in rendered output (start, end) */
-  span: [number, number]
+  span: [number, number];
 
   /** Source type */
-  source: 'input' | 'inference'
+  source: "input" | "inference";
 
   /** Reference to source input ID or inference marker */
-  sourceRef: string
+  sourceRef: string;
 
   /** Confidence level (0-1) */
-  confidence: number
+  confidence: number;
 
   /** Explanation of why this content exists */
-  explanation: string
+  explanation: string;
 }
 
 // ============================================================================
@@ -208,47 +208,47 @@ export interface ProvenanceLink {
 
 export interface StageInput<T = unknown> {
   /** IR document being processed */
-  ir: T
+  ir: T;
 
   /** Trace ID for this pipeline run */
-  traceId: string
+  traceId: string;
 
   /** Raw input text (if available) */
-  input?: string
+  input?: string;
 
   /** Stage-specific context */
-  context?: Record<string, unknown>
+  context?: Record<string, unknown>;
 }
 
 export interface StageOutput<T = unknown> {
   /** Updated IR document */
-  ir: T
+  ir: T;
 
   /** Whether the stage was cached */
-  fromCache?: boolean
+  fromCache?: boolean;
 
   /** Stage-specific warnings or notes */
-  warnings?: string[]
+  warnings?: string[];
 
   /** Any assumptions made by this stage */
-  assumptions?: Assumption[]
+  assumptions?: Assumption[];
 }
 
 export interface Assumption {
   /** Type of assumption */
-  type: 'default' | 'inferred'
+  type: "default" | "inferred";
 
   /** What was assumed */
-  description: string
+  description: string;
 
   /** Source (input location or 'system') */
-  source: string
+  source: string;
 
   /** Confidence level (0-1) */
-  confidence: number
+  confidence: number;
 
   /** Whether user confirmed this assumption */
-  confirmed: boolean
+  confirmed: boolean;
 }
 
 // ============================================================================
@@ -257,13 +257,13 @@ export interface Assumption {
 
 export const MVP_TARGETS: Record<string, TargetDefinition> = {
   chat_completion: {
-    id: 'chat_completion',
-    version: '1.0.0',
-    name: 'Claude Task Prompt',
-    description: 'XML-structured task prompt for Claude',
+    id: "chat_completion",
+    version: "1.0.0",
+    name: "Claude Task Prompt",
+    description: "XML-structured task prompt for Claude",
     constraints: {
       supportsMultiLanguage: true,
-      requiresSuccessCriteria: true
+      requiresSuccessCriteria: true,
     },
     template: `
 <instructions>
@@ -284,18 +284,18 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
 </success_criteria>
 </instructions>
     `.trim(),
-    requiredFields: ['task', 'context'],
-    optionalFields: ['constraints_list', 'output_format']
+    requiredFields: ["task", "context"],
+    optionalFields: ["constraints_list", "output_format"],
   },
 
   system_prompt: {
-    id: 'system_prompt',
-    version: '1.0.0',
-    name: 'Claude System Prompt',
-    description: 'System prompt describing situation, user, and principles',
+    id: "system_prompt",
+    version: "1.0.0",
+    name: "Claude System Prompt",
+    description: "System prompt describing situation, user, and principles",
     constraints: {
       maxLength: 4000,
-      supportsMultiLanguage: true
+      supportsMultiLanguage: true,
     },
     template: `
 <system_prompt>
@@ -312,17 +312,17 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
 {decision_rules}
 </system_prompt>
     `.trim(),
-    requiredFields: ['situation'],
-    optionalFields: ['user_profile', 'principles', 'decision_rules']
+    requiredFields: ["situation"],
+    optionalFields: ["user_profile", "principles", "decision_rules"],
   },
 
   project_instructions: {
-    id: 'project_instructions',
-    version: '1.0.0',
-    name: 'Claude Project Instructions',
-    description: 'Persistent context and conventions for an ongoing workspace',
+    id: "project_instructions",
+    version: "1.0.0",
+    name: "Claude Project Instructions",
+    description: "Persistent context and conventions for an ongoing workspace",
     constraints: {
-      supportsMultiLanguage: true
+      supportsMultiLanguage: true,
     },
     template: `
 # Project: {project_name}
@@ -336,17 +336,17 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
 ## Conventions for this session
 {session_conventions}
     `.trim(),
-    requiredFields: ['project_name', 'project_context'],
-    optionalFields: ['conventions', 'session_conventions']
+    requiredFields: ["project_name", "project_context"],
+    optionalFields: ["conventions", "session_conventions"],
   },
 
   markdown_prompt: {
-    id: 'markdown_prompt',
-    version: '1.0.0',
-    name: 'Markdown Prompt',
-    description: 'Plain text prompt in Markdown format',
+    id: "markdown_prompt",
+    version: "1.0.0",
+    name: "Markdown Prompt",
+    description: "Plain text prompt in Markdown format",
     constraints: {
-      supportsMultiLanguage: true
+      supportsMultiLanguage: true,
     },
     template: `{title}
 
@@ -355,17 +355,17 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
 ## Success Criteria
 {success_criteria}
     `.trim(),
-    requiredFields: ['title', 'body'],
-    optionalFields: ['success_criteria']
+    requiredFields: ["title", "body"],
+    optionalFields: ["success_criteria"],
   },
 
   two_step_chain: {
-    id: 'two_step_chain',
-    version: '1.0.0',
-    name: 'Two-Step Prompt Chain',
-    description: 'Chain of two prompts with input/output contracts',
+    id: "two_step_chain",
+    version: "1.0.0",
+    name: "Two-Step Prompt Chain",
+    description: "Chain of two prompts with input/output contracts",
     constraints: {
-      supportsMultiLanguage: false
+      supportsMultiLanguage: false,
     },
     template: `
 ## Step 1: {step1_name}
@@ -390,149 +390,166 @@ export const MVP_TARGETS: Record<string, TargetDefinition> = {
 
 **Quality Gate:** {step2_quality_gate}
     `.trim(),
-    requiredFields: ['step1_name', 'step1_description', 'step2_name', 'step2_description'],
-    optionalFields: ['step1_input_contract', 'step1_output_contract', 'step1_quality_gate', 'step2_input_contract', 'step2_output_contract', 'step2_quality_gate']
-  }
-}
+    requiredFields: [
+      "step1_name",
+      "step1_description",
+      "step2_name",
+      "step2_description",
+    ],
+    optionalFields: [
+      "step1_input_contract",
+      "step1_output_contract",
+      "step1_quality_gate",
+      "step2_input_contract",
+      "step2_output_contract",
+      "step2_quality_gate",
+    ],
+  },
+};
 
 // ============================================================================
 // Rubric Dimensions
 // ============================================================================
 
 export interface RubricDimension {
-  id: string
-  name: string
-  description: string
-  maxScore: number
+  id: string;
+  name: string;
+  description: string;
+  maxScore: number;
 }
 
 export const RUBRIC_DIMENSIONS: Record<string, RubricDimension> = {
   intent_fidelity: {
-    id: 'intent_fidelity',
-    name: 'Intent Fidelity',
-    description: 'How well the prompt captures the original intent and goal',
-    maxScore: 5
+    id: "intent_fidelity",
+    name: "Intent Fidelity",
+    description: "How well the prompt captures the original intent and goal",
+    maxScore: 5,
   },
   completeness: {
-    id: 'completeness',
-    name: 'Completeness',
-    description: 'Whether the prompt includes all necessary information and context',
-    maxScore: 5
+    id: "completeness",
+    name: "Completeness",
+    description:
+      "Whether the prompt includes all necessary information and context",
+    maxScore: 5,
   },
   unambiguity: {
-    id: 'unambiguity',
-    name: 'Unambiguity',
-    description: 'Lack of conflicting or unclear instructions',
-    maxScore: 5
+    id: "unambiguity",
+    name: "Unambiguity",
+    description: "Lack of conflicting or unclear instructions",
+    maxScore: 5,
   },
   economy: {
-    id: 'economy',
-    name: 'Economy',
-    description: 'Conciseness while maintaining clarity',
-    maxScore: 5
+    id: "economy",
+    name: "Economy",
+    description: "Conciseness while maintaining clarity",
+    maxScore: 5,
   },
   robustness: {
-    id: 'robustness',
-    name: 'Robustness',
-    description: 'Resilience to reasonable variations in input',
-    maxScore: 5
+    id: "robustness",
+    name: "Robustness",
+    description: "Resilience to reasonable variations in input",
+    maxScore: 5,
   },
   verifiability: {
-    id: 'verifiability',
-    name: 'Verifiability',
-    description: 'Ability to check if the output meets success criteria',
-    maxScore: 5
+    id: "verifiability",
+    name: "Verifiability",
+    description: "Ability to check if the output meets success criteria",
+    maxScore: 5,
   },
   format_clarity: {
-    id: 'format_clarity',
-    name: 'Format Clarity',
-    description: 'Clear specification of output format and structure',
-    maxScore: 5
+    id: "format_clarity",
+    name: "Format Clarity",
+    description: "Clear specification of output format and structure",
+    maxScore: 5,
   },
   model_fit: {
-    id: 'model_fit',
-    name: 'Model Fit',
-    description: 'Appropriate complexity and token budget for the model',
-    maxScore: 5
+    id: "model_fit",
+    name: "Model Fit",
+    description: "Appropriate complexity and token budget for the model",
+    maxScore: 5,
   },
   honesty: {
-    id: 'honesty',
-    name: 'Honesty',
-    description: 'No misleading claims about capabilities or limitations',
-    maxScore: 5
+    id: "honesty",
+    name: "Honesty",
+    description: "No misleading claims about capabilities or limitations",
+    maxScore: 5,
   },
   safety_stakes: {
-    id: 'safety_stakes',
-    name: 'Safety & Stakes',
-    description: 'Appropriate handling of high-stakes domains and safety considerations',
-    maxScore: 5
-  }
-}
+    id: "safety_stakes",
+    name: "Safety & Stakes",
+    description:
+      "Appropriate handling of high-stakes domains and safety considerations",
+    maxScore: 5,
+  },
+};
 
-export const RUBRIC_VERSION = '1.0.0'
-export const RUBRIC_MAX_SCORE = 50 // Sum of max scores
+export const RUBRIC_VERSION = "1.0.0";
+export const RUBRIC_MAX_SCORE = 50; // Sum of max scores
 
 // ============================================================================
 // Deterministic Checks
 // ============================================================================
 
 export interface DeterministicCheck {
-  id: string
-  name: string
-  description: string
-  severity: 'error' | 'warning' | 'info'
+  id: string;
+  name: string;
+  description: string;
+  severity: "error" | "warning" | "info";
 }
 
 export const DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> = {
   unfilled_placeholders: {
-    id: 'unfilled_placeholders',
-    name: 'Unfilled Placeholders',
-    description: 'Checks for {{placeholder}} patterns that were not filled',
-    severity: 'error'
+    id: "unfilled_placeholders",
+    name: "Unfilled Placeholders",
+    description: "Checks for {{placeholder}} patterns that were not filled",
+    severity: "error",
   },
   malformed_xml: {
-    id: 'malformed_xml',
-    name: 'Malformed XML',
-    description: 'Checks for mismatched or unclosed XML tags in XML-structured prompts',
-    severity: 'error'
+    id: "malformed_xml",
+    name: "Malformed XML",
+    description:
+      "Checks for mismatched or unclosed XML tags in XML-structured prompts",
+    severity: "error",
   },
   missing_success_criteria: {
-    id: 'missing_success_criteria',
-    name: 'Missing Success Criteria',
+    id: "missing_success_criteria",
+    name: "Missing Success Criteria",
     description: 'Verifies that success criteria or "done when" is present',
-    severity: 'warning'
+    severity: "warning",
   },
   contradictory_directives: {
-    id: 'contradictory_directives',
-    name: 'Contradictory Directives',
-    description: 'Detects conflicting instructions (e.g., "be brief" and "be detailed")',
-    severity: 'warning'
+    id: "contradictory_directives",
+    name: "Contradictory Directives",
+    description:
+      'Detects conflicting instructions (e.g., "be brief" and "be detailed")',
+    severity: "warning",
   },
   length_limit: {
-    id: 'length_limit',
-    name: 'Length Limit',
-    description: 'Checks if content exceeds target-specific length limits',
-    severity: 'warning'
+    id: "length_limit",
+    name: "Length Limit",
+    description: "Checks if content exceeds target-specific length limits",
+    severity: "warning",
   },
   assumption_tags: {
-    id: 'assumption_tags',
-    name: 'Assumption Tags',
-    description: 'Verifies all assumptions are properly tagged as DEFAULT or INFERRED',
-    severity: 'info'
+    id: "assumption_tags",
+    name: "Assumption Tags",
+    description:
+      "Verifies all assumptions are properly tagged as DEFAULT or INFERRED",
+    severity: "info",
   },
   source_references: {
-    id: 'source_references',
-    name: 'Source References',
-    description: 'Verifies provenance links exist for substantive content',
-    severity: 'info'
+    id: "source_references",
+    name: "Source References",
+    description: "Verifies provenance links exist for substantive content",
+    severity: "info",
   },
   hard_constraints: {
-    id: 'hard_constraints',
-    name: 'Hard Constraints',
-    description: 'Validates all hard constraints are properly specified',
-    severity: 'error'
-  }
-}
+    id: "hard_constraints",
+    name: "Hard Constraints",
+    description: "Validates all hard constraints are properly specified",
+    severity: "error",
+  },
+};
 
 // ============================================================================
 // Critique Result Types
@@ -540,56 +557,56 @@ export const DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> = {
 
 export interface CritiqueResult {
   /** Rubric version used */
-  rubricVersion: string
+  rubricVersion: string;
 
   /** Scores for each dimension (1-5 or as defined in rubric) */
-  scores: Record<string, number>
+  scores: Record<string, number>;
 
   /** Overall average score */
-  overallScore: number
+  overallScore: number;
 
   /** LLM-identified issues with proposed fixes */
-  issues: Issue[]
+  issues: Issue[];
 
   /** Deterministic check results */
-  deterministic: DeterministicCheckResult[]
+  deterministic: DeterministicCheckResult[];
 
   /** Overall verdict: 'pass', 'revise', or 'fail' */
-  verdict: 'pass' | 'revise' | 'fail'
+  verdict: "pass" | "revise" | "fail";
 
   /** Generated at */
-  createdAt: string
+  createdAt: string;
 }
 
 export interface Issue {
   /** Dimension this issue relates to */
-  dimension: string
+  dimension: string;
 
   /** Severity */
-  severity: 'error' | 'warning' | 'info'
+  severity: "error" | "warning" | "info";
 
   /** Description of the issue */
-  description: string
+  description: string;
 
   /** Location in the prompt (optional span) */
-  location?: string
+  location?: string;
 
   /** Proposed fix */
-  fix: string
+  fix: string;
 
   /** Whether this issue can be auto-fixed */
-  autoFixable: boolean
+  autoFixable: boolean;
 }
 
 export interface DeterministicCheckResult {
   /** Check ID */
-  checkId: string
+  checkId: string;
 
   /** Whether the check passed */
-  passed: boolean
+  passed: boolean;
 
   /** Details if failed */
-  details?: string
+  details?: string;
 }
 
 // ============================================================================
@@ -598,27 +615,31 @@ export interface DeterministicCheckResult {
 
 export interface ModelProviderAdapter {
   /** Provider ID */
-  provider: string
+  provider: string;
 
   /** Route a request to the appropriate model */
-  route(model: string, tier: ModelTier, prompt: unknown): Promise<{
-    response: unknown
-    usage: { inputTokens: number; outputTokens: number }
-    cost: number
-    cacheHit: boolean
-  }>
+  route(
+    model: string,
+    tier: ModelTier,
+    prompt: unknown,
+  ): Promise<{
+    response: unknown;
+    usage: { inputTokens: number; outputTokens: number };
+    cost: number;
+    cacheHit: boolean;
+  }>;
 
   /** Redact secrets from input */
-  redact(input: string): { content: string; redactionReport: RedactionReport }
+  redact(input: string): { content: string; redactionReport: RedactionReport };
 }
 
 export interface RedactionReport {
   /** Category of redaction (e.g., 'api_key', 'email', 'phone') */
-  category: string
+  category: string;
 
   /** Span that was redacted (start, end) */
-  span: [number, number]
+  span: [number, number];
 
   /** Type */
-  type: 'secret' | 'personal_identifier'
+  type: "secret" | "personal_identifier";
 }

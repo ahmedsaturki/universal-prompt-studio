@@ -3,14 +3,14 @@
  * Minimal types needed for the MCP server
  */
 
-import { Server } from '@modelcontextprotocol/sdk/server'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio'
+import { Server } from "@modelcontextprotocol/sdk/server";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio";
 import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
-} from '@modelcontextprotocol/sdk/types'
+} from "@modelcontextprotocol/sdk/types";
 
 export {
   Server,
@@ -19,4 +19,4 @@ export {
   CallToolRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
-}
+};

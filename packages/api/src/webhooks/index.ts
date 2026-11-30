@@ -30,16 +30,16 @@ export {
   type ProjectDeletedPayload,
   type WebhookEventPayload,
   type ProblemDetails,
-  WEBHOOK_ERROR_TYPES
-} from './webhook-types.js'
+  WEBHOOK_ERROR_TYPES,
+} from "./webhook-types.js";
 
 export {
   // Store
   type WebhookStore,
   WebhookStore as InMemoryWebhookStore,
   getDefaultWebhookStore,
-  setDefaultWebhookStore
-} from './webhook-store.js'
+  setDefaultWebhookStore,
+} from "./webhook-store.js";
 
 export {
   // Manager and handlers
@@ -49,7 +49,7 @@ export {
   getWebhookHandler,
   updateWebhookHandler,
   deleteWebhookHandler,
-  getWebhookDeliveriesHandler
-} from './webhook-manager.js'
+  getWebhookDeliveriesHandler,
+} from "./webhook-manager.js";
 
-export type { WebhookEventPayload as DefaultWebhookPayload } from './webhook-types.js'
+export type { WebhookEventPayload as DefaultWebhookPayload } from "./webhook-types.js";

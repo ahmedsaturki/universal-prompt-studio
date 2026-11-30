@@ -3,7 +3,7 @@
  * Enhanced export dialog and format options
  */
 
-import type { PromptIR } from '@prompt-studio/core'
+import type { PromptIR } from "@prompt-studio/core";
 
 // ============================================================================
 // Capture Input (for API compatibility)
@@ -11,160 +11,160 @@ import type { PromptIR } from '@prompt-studio/core'
 
 export interface CaptureInput {
   /** Content to compile */
-  content: string
+  content: string;
   /** Compilation mode */
-  mode: 'quick' | 'guided'
+  mode: "quick" | "guided";
   /** Input language */
-  language: string
+  language: string;
   /** Output language (optional) */
-  outputLanguage?: string
+  outputLanguage?: string;
 }
 
 // ============================================================================
 // Export Formats
 // ============================================================================
 
-export type ExportFormat = 
-  | 'plain' 
-  | 'markdown' 
-  | 'xml' 
-  | 'json' 
-  | 'project-instructions'
-  | 'anthropic'
-  | 'openai'
-  | 'google'
-  | 'azure'
-  | 'system-prompt'
-  | 'user-prompt'
-  | 'combined'
+export type ExportFormat =
+  | "plain"
+  | "markdown"
+  | "xml"
+  | "json"
+  | "project-instructions"
+  | "anthropic"
+  | "openai"
+  | "google"
+  | "azure"
+  | "system-prompt"
+  | "user-prompt"
+  | "combined";
 
 export interface ExportFormatInfo {
   /** Format identifier */
-  id: ExportFormat
+  id: ExportFormat;
   /** Display name */
-  name: string
+  name: string;
   /** File extension */
-  extension: string
+  extension: string;
   /** MIME type */
-  mimeType: string
+  mimeType: string;
   /** Description */
-  description: string
+  description: string;
   /** Whether it's the default format */
-  isDefault: boolean
+  isDefault: boolean;
   /** Icon to display (icon name from lucide-react) */
-  icon?: string
+  icon?: string;
 }
 
 export const EXPORT_FORMATS: ExportFormatInfo[] = [
   {
-    id: 'plain',
-    name: 'Plain Text',
-    extension: '.txt',
-    mimeType: 'text/plain',
-    description: 'Plain text format, no formatting',
+    id: "plain",
+    name: "Plain Text",
+    extension: ".txt",
+    mimeType: "text/plain",
+    description: "Plain text format, no formatting",
     isDefault: true,
-    icon: 'file-text'
+    icon: "file-text",
   },
   {
-    id: 'markdown',
-    name: 'Markdown',
-    extension: '.md',
-    mimeType: 'text/markdown',
-    description: 'Markdown formatted with headers and code blocks',
+    id: "markdown",
+    name: "Markdown",
+    extension: ".md",
+    mimeType: "text/markdown",
+    description: "Markdown formatted with headers and code blocks",
     isDefault: false,
-    icon: 'heading-1'
+    icon: "heading-1",
   },
   {
-    id: 'json',
-    name: 'JSON',
-    extension: '.json',
-    mimeType: 'application/json',
-    description: 'Structured JSON with IR and metadata',
+    id: "json",
+    name: "JSON",
+    extension: ".json",
+    mimeType: "application/json",
+    description: "Structured JSON with IR and metadata",
     isDefault: false,
-    icon: 'code'
+    icon: "code",
   },
   {
-    id: 'xml',
-    name: 'XML',
-    extension: '.xml',
-    mimeType: 'application/xml',
-    description: 'XML structured format',
+    id: "xml",
+    name: "XML",
+    extension: ".xml",
+    mimeType: "application/xml",
+    description: "XML structured format",
     isDefault: false,
-    icon: 'xml'
+    icon: "xml",
   },
   {
-    id: 'anthropic',
-    name: 'Anthropic',
-    extension: '.json',
-    mimeType: 'application/json',
-    description: 'Claude API system prompt format',
+    id: "anthropic",
+    name: "Anthropic",
+    extension: ".json",
+    mimeType: "application/json",
+    description: "Claude API system prompt format",
     isDefault: false,
-    icon: 'bot-message'
+    icon: "bot-message",
   },
   {
-    id: 'openai',
-    name: 'OpenAI',
-    extension: '.json',
-    mimeType: 'application/json',
-    description: 'ChatGPT system/user prompt format',
+    id: "openai",
+    name: "OpenAI",
+    extension: ".json",
+    mimeType: "application/json",
+    description: "ChatGPT system/user prompt format",
     isDefault: false,
-    icon: 'message-square'
+    icon: "message-square",
   },
   {
-    id: 'google',
-    name: 'Google',
-    extension: '.json',
-    mimeType: 'application/json',
-    description: 'Google AI prompt format',
+    id: "google",
+    name: "Google",
+    extension: ".json",
+    mimeType: "application/json",
+    description: "Google AI prompt format",
     isDefault: false,
-    icon: 'cloud'
+    icon: "cloud",
   },
   {
-    id: 'azure',
-    name: 'Azure OpenAI',
-    extension: '.json',
-    mimeType: 'application/json',
-    description: 'Azure OpenAI deployment format',
+    id: "azure",
+    name: "Azure OpenAI",
+    extension: ".json",
+    mimeType: "application/json",
+    description: "Azure OpenAI deployment format",
     isDefault: false,
-    icon: 'cloud-sun'
+    icon: "cloud-sun",
   },
   {
-    id: 'project-instructions',
-    name: 'Project Instructions',
-    extension: '.md',
-    mimeType: 'text/markdown',
-    description: 'Complete project documentation format',
+    id: "project-instructions",
+    name: "Project Instructions",
+    extension: ".md",
+    mimeType: "text/markdown",
+    description: "Complete project documentation format",
     isDefault: false,
-    icon: 'file-jpg'
+    icon: "file-jpg",
   },
   {
-    id: 'system-prompt',
-    name: 'System Prompt',
-    extension: '.txt',
-    mimeType: 'text/plain',
-    description: 'Just the system prompt portion',
+    id: "system-prompt",
+    name: "System Prompt",
+    extension: ".txt",
+    mimeType: "text/plain",
+    description: "Just the system prompt portion",
     isDefault: false,
-    icon: 'cpu'
+    icon: "cpu",
   },
   {
-    id: 'user-prompt',
-    name: 'User Prompt',
-    extension: '.txt',
-    mimeType: 'text/plain',
-    description: 'Just the user prompt portion',
+    id: "user-prompt",
+    name: "User Prompt",
+    extension: ".txt",
+    mimeType: "text/plain",
+    description: "Just the user prompt portion",
     isDefault: false,
-    icon: 'user'
+    icon: "user",
   },
   {
-    id: 'combined',
-    name: 'Combined',
-    extension: '.md',
-    mimeType: 'text/markdown',
-    description: 'System and user prompts combined',
+    id: "combined",
+    name: "Combined",
+    extension: ".md",
+    mimeType: "text/markdown",
+    description: "System and user prompts combined",
     isDefault: false,
-    icon: 'shuffle'
-  }
-]
+    icon: "shuffle",
+  },
+];
 
 // ============================================================================
 // Export Request
@@ -172,38 +172,38 @@ export const EXPORT_FORMATS: ExportFormatInfo[] = [
 
 export interface ExportRequest {
   /** Prompt ID to export */
-  promptId: string
+  promptId: string;
   /** Output format */
-  format: ExportFormat
+  format: ExportFormat;
   /** Output language (optional) */
-  outputLanguage?: string
+  outputLanguage?: string;
   /** Custom title */
-  title?: string
+  title?: string;
   /** Custom description */
-  description?: string
+  description?: string;
   /** Include provenance info */
-  includeProvenance?: boolean
+  includeProvenance?: boolean;
   /** Include critique scores */
-  includeScores?: boolean
+  includeScores?: boolean;
   /** Include assumptions */
-  includeAssumptions?: boolean
+  includeAssumptions?: boolean;
   /** Custom sections to include */
-  sections?: ExportSection[]
+  sections?: ExportSection[];
   /** Style profile ID */
-  styleProfileId?: string
+  styleProfileId?: string;
 }
 
-export type ExportSection = 
-  | 'intent'
-  | 'constraints'
-  | 'preferences'
-  | 'non-goals'
-  | 'known-unknowns'
-  | 'contradictions'
-  | 'failure-modes'
-  | 'provenance'
-  | 'critique'
-  | 'assumptions'
+export type ExportSection =
+  | "intent"
+  | "constraints"
+  | "preferences"
+  | "non-goals"
+  | "known-unknowns"
+  | "contradictions"
+  | "failure-modes"
+  | "provenance"
+  | "critique"
+  | "assumptions";
 
 // ============================================================================
 // Export Response
@@ -211,19 +211,19 @@ export type ExportSection =
 
 export interface ExportResponse {
   /** Exported content */
-  content: string
+  content: string;
   /** MIME type */
-  mimeType: string
+  mimeType: string;
   /** File extension */
-  extension: string
+  extension: string;
   /** Format used */
-  format: ExportFormat
+  format: ExportFormat;
   /** File name */
-  fileName: string
+  fileName: string;
   /** Size in bytes */
-  size: number
+  size: number;
   /** Preview content (truncated) */
-  preview?: string
+  preview?: string;
 }
 
 // ============================================================================
@@ -232,44 +232,44 @@ export interface ExportResponse {
 
 export interface ExportVariables {
   /** Prompt title */
-  title: string
+  title: string;
   /** Prompt description */
-  description: string
+  description: string;
   /** Target name */
-  targetName: string
+  targetName: string;
   /** Target ID */
-  targetId: string
+  targetId: string;
   /** Intent goal */
-  goal: string
+  goal: string;
   /** Intent audience */
-  audience: string
+  audience: string;
   /** Intent success criteria */
-  successCriteria: string
+  successCriteria: string;
   /** Intent constraints */
-  constraints: string
+  constraints: string;
   /** Intent preferences */
-  preferences: string
+  preferences: string;
   /** Intent non-goals */
-  nonGoals: string
+  nonGoals: string;
   /** Intent known unknowns */
-  knownUnknowns: string
+  knownUnknowns: string;
   /** Intent contradictions */
-  contradictions: string
+  contradictions: string;
   /** Intent failure modes */
-  failureModes: string
+  failureModes: string;
   /** Version number */
-  version: string
+  version: string;
   /** Creation date */
-  createdAt: string
+  createdAt: string;
   /** Last modified date */
-  updatedAt: string
+  updatedAt: string;
   /** Overall score */
-  score: number
+  score: number;
   /** Verdict */
-  verdict: string
+  verdict: string;
 }
 
-export type TemplateVariableName = keyof ExportVariables
+export type TemplateVariableName = keyof ExportVariables;
 
 // ============================================================================
 // Custom Template
@@ -277,32 +277,32 @@ export type TemplateVariableName = keyof ExportVariables
 
 export interface CustomTemplate {
   /** Template ID */
-  id: string
+  id: string;
   /** Template name */
-  name: string
+  name: string;
   /** Template content with {{variable}} placeholders */
-  template: string
+  template: string;
   /** Preview example */
-  preview?: string
+  preview?: string;
   /** Associated format */
-  format: ExportFormat
+  format: ExportFormat;
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Last modified timestamp */
-  updatedAt: string
+  updatedAt: string;
   /** Owner ID */
-  ownerId?: string
+  ownerId?: string;
   /** Whether it's public */
-  isPublic?: boolean
+  isPublic?: boolean;
 }
 
 export interface TemplateRenderResult {
   /** Rendered content */
-  content: string
+  content: string;
   /** Variables used */
-  variablesUsed: TemplateVariableName[]
+  variablesUsed: TemplateVariableName[];
   /** Warnings */
-  warnings?: string[]
+  warnings?: string[];
 }
 
 // ============================================================================
@@ -311,21 +311,21 @@ export interface TemplateRenderResult {
 
 export interface ExportHistory {
   /** Export ID */
-  id: string
+  id: string;
   /** Prompt ID */
-  promptId: string
+  promptId: string;
   /** Format used */
-  format: ExportFormat
+  format: ExportFormat;
   /** File name */
-  fileName: string
+  fileName: string;
   /** Size in bytes */
-  size: number
+  size: number;
   /** Export timestamp */
-  exportedAt: string
+  exportedAt: string;
   /** Who exported it */
-  exportedBy: string
+  exportedBy: string;
   /** Additional metadata */
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>;
 }
 
 // ============================================================================
@@ -333,16 +333,16 @@ export interface ExportHistory {
 // ============================================================================
 
 export interface ExportDialogState {
-  isOpen: boolean
-  promptId: string
-  format: ExportFormat
-  title: string
-  description: string
-  outputLanguage: string
-  includeProvenance: boolean
-  includeScores: boolean
-  includeAssumptions: boolean
-  sections: ExportSection[]
-  styleProfileId?: string
-  showPreview: boolean
+  isOpen: boolean;
+  promptId: string;
+  format: ExportFormat;
+  title: string;
+  description: string;
+  outputLanguage: string;
+  includeProvenance: boolean;
+  includeScores: boolean;
+  includeAssumptions: boolean;
+  sections: ExportSection[];
+  styleProfileId?: string;
+  showPreview: boolean;
 }

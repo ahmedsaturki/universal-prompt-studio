@@ -10,26 +10,28 @@ The JSON file-based storage implementation in `packages/storage/src/json-adapter
 
 ### 1.1 Entity Coverage vs. IR Schema Alignment
 
-| Storage Entity | IR Schema Coverage | Notes |
-|----------------|-------------------|-------|
-| `PromptEntity` | ✅ Good | Maps to IR input + metadata. Missing `provenance`, `compileRoute` |
-| `UnderstandingEntity` | ⚠️ Partial | Stores JSON strings for `intentJson`, `gapsJson`, etc. — should be normalized |
-| `CritiqueEntity` | ✅ Good | Caches `overallScore`, `issuesCount` for fast filtering. Stores full JSON in `critiqueJson` |
-| `VersionEntity` | ⚠️ Partial | `irSnapshot` stores entire PromptIR as JSON string — denormalized but enables point-in-time restore |
-| `RefinementEntity` | ✅ Complete | Links parent/child prompts for refinement chains |
-| `ProjectEntity` | ✅ Complete | Basic project grouping |
-| `StyleProfile` | ✅ Complete | Phase 4 feature, well-structured |
-| `TestRunEntity` | ✅ Complete | Phase 5 feature, stores `resultsJson` + `output` as JSON |
+| Storage Entity        | IR Schema Coverage | Notes                                                                                               |
+| --------------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
+| `PromptEntity`        | ✅ Good            | Maps to IR input + metadata. Missing `provenance`, `compileRoute`                                   |
+| `UnderstandingEntity` | ⚠️ Partial         | Stores JSON strings for `intentJson`, `gapsJson`, etc. — should be normalized                       |
+| `CritiqueEntity`      | ✅ Good            | Caches `overallScore`, `issuesCount` for fast filtering. Stores full JSON in `critiqueJson`         |
+| `VersionEntity`       | ⚠️ Partial         | `irSnapshot` stores entire PromptIR as JSON string — denormalized but enables point-in-time restore |
+| `RefinementEntity`    | ✅ Complete        | Links parent/child prompts for refinement chains                                                    |
+| `ProjectEntity`       | ✅ Complete        | Basic project grouping                                                                              |
+| `StyleProfile`        | ✅ Complete        | Phase 4 feature, well-structured                                                                    |
+| `TestRunEntity`       | ✅ Complete        | Phase 5 feature, stores `resultsJson` + `output` as JSON                                            |
 
 ### 1.2 Schema Gaps vs. PromptIR
 
 **Missing fields from PromptIR not captured in PromptEntity:**
+
 - `provenance` (ProvenanceLink[]) — critical for audit trails
 - `compileRoute` (ModelRoute) — needed for model routing decisions
 - `critiqueResult` (CritiqueResult) — stored separately in CritiqueEntity, but not linked back
 - `intent` sub-fields (constraints, preferences, nonGoals, knownUnknowns, contradictions, failureModes)
 
 **JSON String Storage Anti-Patterns:**
+
 - `UnderstandingEntity`: `intentJson`, `gapsJson`, `contradictionsJson`, `assumptionsJson` — all stored as strings
 - `CritiqueEntity`: `critiqueJson`, `scoresJson`, `issuesJson` — denormalized
 - `VersionEntity`: `irSnapshot` — entire PromptIR as string
@@ -43,15 +45,15 @@ The JSON file-based storage implementation in `packages/storage/src/json-adapter
 
 ### 2.1 Current Bottlenecks
 
-| Operation | Current Complexity | Problem |
-|-----------|-------------------|---------|
-| `listPrompts` with filters | O(n) full scan + in-memory filter | No indexes for `targetId`, `outputLanguage`, `projectId`, `status`, date ranges |
-| `listPrompts` with `hasCritique` | O(n × m) nested scan | Iterates all critiques for each prompt |
-| `listPrompts` with `hasRendered` | O(n × m × JSON.parse) | Parses IR snapshot for every version of every prompt |
-| `listPrompts` with `verdict`/`minScore`/`maxScore` | O(n × JSON.parse) | Parses critique JSON for every prompt |
-| `getUnderstandingByInputHash` | O(n) full scan | No index on `inputHash` |
-| `getCritiqueByPromptId` | O(n) full scan | No index on `promptId` in critiques |
-| `getVersionsByPromptId` | O(n) full scan | No index on `promptId` in versions |
+| Operation                                          | Current Complexity                | Problem                                                                         |
+| -------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| `listPrompts` with filters                         | O(n) full scan + in-memory filter | No indexes for `targetId`, `outputLanguage`, `projectId`, `status`, date ranges |
+| `listPrompts` with `hasCritique`                   | O(n × m) nested scan              | Iterates all critiques for each prompt                                          |
+| `listPrompts` with `hasRendered`                   | O(n × m × JSON.parse)             | Parses IR snapshot for every version of every prompt                            |
+| `listPrompts` with `verdict`/`minScore`/`maxScore` | O(n × JSON.parse)                 | Parses critique JSON for every prompt                                           |
+| `getUnderstandingByInputHash`                      | O(n) full scan                    | No index on `inputHash`                                                         |
+| `getCritiqueByPromptId`                            | O(n) full scan                    | No index on `promptId` in critiques                                             |
+| `getVersionsByPromptId`                            | O(n) full scan                    | No index on `promptId` in versions                                              |
 
 ### 2.2 File I/O Patterns
 
@@ -63,6 +65,7 @@ private save(): void {
 ```
 
 **Issues:**
+
 - **No write batching**: Every `create`, `update`, `delete` triggers full file rewrite
 - **No async I/O**: Blocks event loop during serialization
 - **No atomic writes**: Power loss mid-write = corrupted file
@@ -85,31 +88,33 @@ private save(): void {
 
 ```typescript
 indexes: {
-  byHash: Record<string, string>        // contentHash -> promptId ✓
-  byProject: Record<string, string[]>   // projectId -> promptIds ✓
+  byHash: Record<string, string>; // contentHash -> promptId ✓
+  byProject: Record<string, string[]>; // projectId -> promptIds ✓
 }
 ```
 
 **Missing Critical Indexes:**
-| Query Pattern | Required Index |
-|---------------|----------------|
-| `listPrompts(targetId, outputLanguage)` | Composite: `(targetId, outputLanguage)` |
+
+| Query Pattern                               | Required Index                              |
+| ------------------------------------------- | ------------------------------------------- |
+| `listPrompts(targetId, outputLanguage)`     | Composite: `(targetId, outputLanguage)`     |
 | `listPrompts(projectId, status, createdAt)` | Composite: `(projectId, status, createdAt)` |
-| `listPrompts(verdict, minScore)` | `(verdict, overallScore)` on critiques |
-| `getUnderstandingByInputHash(inputHash)` | `inputHash` on understandings |
-| `getCritiqueByPromptId(promptId)` | `promptId` on critiques |
-| `getVersionsByPromptId(promptId)` | `promptId` on versions |
-| `listTestRuns(promptId, status, createdAt)` | Composite: `(promptId, status, createdAt)` |
+| `listPrompts(verdict, minScore)`            | `(verdict, overallScore)` on critiques      |
+| `getUnderstandingByInputHash(inputHash)`    | `inputHash` on understandings               |
+| `getCritiqueByPromptId(promptId)`           | `promptId` on critiques                     |
+| `getVersionsByPromptId(promptId)`           | `promptId` on versions                      |
+| `listTestRuns(promptId, status, createdAt)` | Composite: `(promptId, status, createdAt)`  |
 
 ### 3.2 Sorting & Pagination
 
 ```typescript
 // Current: In-memory sort AFTER full scan + filter
-items.sort((a, b) => aVal < bVal ? -dir : aVal > bVal ? dir : 0)
-items.slice(offset, offset + limit)
+items.sort((a, b) => (aVal < bVal ? -dir : aVal > bVal ? dir : 0));
+items.slice(offset, offset + limit);
 ```
 
 **Problems:**
+
 - Sort executes on full filtered set (not just page)
 - Offset pagination degrades with deep pages
 - No cursor-based pagination support
@@ -122,12 +127,13 @@ items.slice(offset, offset + limit)
 
 ```typescript
 export interface TestRunEntity {
-  resultsJson?: string    // Array of test results - no indexing
-  output?: unknown        // Opaque blob - completely unqueryable
+  resultsJson?: string; // Array of test results - no indexing
+  output?: unknown; // Opaque blob - completely unqueryable
 }
 ```
 
 **Performance Risks:**
+
 - Test runs accumulate rapidly (one per pipeline execution)
 - `resultsJson` parsed fully for any filter
 - No retention/archival policy
@@ -179,15 +185,15 @@ CREATE INDEX idx_test_run_iterations_run_iter ON test_run_iterations(test_run_id
 
 ### 5.1 Current Gaps
 
-| Issue | Location | Risk |
-|-------|----------|------|
-| No foreign key enforcement | All entity relations | Orphaned versions, critiques, refinements |
-| No unique constraints | `PromptEntity.contentHash` (only in-memory index) | Duplicate prompts on restart |
-| No schema validation on load | `initialize()` | Corrupted JSON = data loss or silent errors |
-| No transaction support | All operations | Partial updates on crash |
-| No optimistic locking | `updatePrompt`, `updateVersion` | Lost updates under concurrency |
-| No referential integrity | `deletePrompt` doesn't cascade | Orphaned critiques, versions, refinements |
-| No soft delete | All deletes | No audit trail, accidental loss |
+| Issue                        | Location                                          | Risk                                        |
+| ---------------------------- | ------------------------------------------------- | ------------------------------------------- |
+| No foreign key enforcement   | All entity relations                              | Orphaned versions, critiques, refinements   |
+| No unique constraints        | `PromptEntity.contentHash` (only in-memory index) | Duplicate prompts on restart                |
+| No schema validation on load | `initialize()`                                    | Corrupted JSON = data loss or silent errors |
+| No transaction support       | All operations                                    | Partial updates on crash                    |
+| No optimistic locking        | `updatePrompt`, `updateVersion`                   | Lost updates under concurrency              |
+| No referential integrity     | `deletePrompt` doesn't cascade                    | Orphaned critiques, versions, refinements   |
+| No soft delete               | All deletes                                       | No audit trail, accidental loss             |
 
 ### 5.2 Validation Missing
 
@@ -206,6 +212,7 @@ async createPrompt(prompt: PromptEntity): Promise<string> {
 ### 6.1 Phase 1: SQLite (Single-Node Production)
 
 **Why SQLite First:**
+
 - Zero-config, file-based like current JSON
 - ACID transactions, foreign keys, indexes
 - Easy upgrade path to PostgreSQL
@@ -369,6 +376,7 @@ CREATE INDEX idx_refinements_prompt ON refinements(prompt_id);
 ### 6.2 Phase 2: PostgreSQL (Multi-Node / Scale)
 
 **Key Changes for PostgreSQL:**
+
 - Use `UUID` type with `gen_random_uuid()`
 - `TIMESTAMPTZ` for timestamps
 - `JSONB` for structured JSON columns (indexable with GIN)
@@ -438,12 +446,12 @@ async updatePrompt(id: string, updates: Partial<PromptEntity>): Promise<void> {
 
 ### 7.2 Required Concurrency Strategies
 
-| Layer | SQLite | PostgreSQL |
-|-------|--------|------------|
-| **Write Serialization** | WAL mode + `BEGIN IMMEDIATE` | Advisory locks or row-level locks |
-| **Optimistic Locking** | `version` column + `WHERE version = ?` | Same + `xmin` system column |
-| **Read Isolation** | SERIALIZABLE pragma | REPEATABLE READ / SERIALIZABLE |
-| **Connection Pooling** | N/A (single file) | PgBouncer (transaction mode) |
+| Layer                   | SQLite                                 | PostgreSQL                        |
+| ----------------------- | -------------------------------------- | --------------------------------- |
+| **Write Serialization** | WAL mode + `BEGIN IMMEDIATE`           | Advisory locks or row-level locks |
+| **Optimistic Locking**  | `version` column + `WHERE version = ?` | Same + `xmin` system column       |
+| **Read Isolation**      | SERIALIZABLE pragma                    | REPEATABLE READ / SERIALIZABLE    |
+| **Connection Pooling**  | N/A (single file)                      | PgBouncer (transaction mode)      |
 
 **Optimistic Locking Implementation:**
 
@@ -463,7 +471,7 @@ async updatePrompt(id: string, updates: Partial<PromptEntity>, expectedVersion: 
       version = version + 1
     WHERE id = ? AND version = ?
   `, updates.content, updates.title, id, expectedVersion)
-  
+
   if (result.changes === 0) {
     throw new OptimisticLockError('Prompt was modified by another process')
   }
@@ -478,20 +486,22 @@ async updatePrompt(id: string, updates: Partial<PromptEntity>, expectedVersion: 
 
 ### 8.2 Recommended Strategy
 
-| Tier | Frequency | Method | Retention |
-|------|-----------|--------|-----------|
-| **Continuous** | Every write | WAL (SQLite) / WAL + replication (PostgreSQL) | Point-in-time recovery |
-| **Hourly** | 1h | SQLite: `.backup` command / PG: `pg_basebackup` | 24h |
-| **Daily** | 24h | Compressed dump + verify | 30 days |
-| **Weekly** | 7d | Full export (JSON/CSV) + off-site | 1 year |
+| Tier           | Frequency   | Method                                          | Retention              |
+| -------------- | ----------- | ----------------------------------------------- | ---------------------- |
+| **Continuous** | Every write | WAL (SQLite) / WAL + replication (PostgreSQL)   | Point-in-time recovery |
+| **Hourly**     | 1h          | SQLite: `.backup` command / PG: `pg_basebackup` | 24h                    |
+| **Daily**      | 24h         | Compressed dump + verify                        | 30 days                |
+| **Weekly**     | 7d          | Full export (JSON/CSV) + off-site               | 1 year                 |
 
 **SQLite Backup Command:**
+
 ```bash
 # Online backup without locking
 sqlite3 data.db ".backup 'backups/data-$(date +%s).db'"
 ```
 
 **PostgreSQL Backup:**
+
 ```bash
 # Logical backup (schema + data)
 pg_dump --format=custom --compress=9 --file=backup.dump
@@ -501,6 +511,7 @@ pg_basebackup -D /backup/pg -Ft -z -P
 ```
 
 **Recovery Testing:**
+
 - Automated weekly restore test to staging
 - Verify row counts, foreign keys, critical queries
 - RTO < 15 min, RPO < 1 hour
@@ -514,18 +525,20 @@ pg_basebackup -D /backup/pg -Ft -z -P
 ```typescript
 // storage/src/index.ts - Factory pattern
 export interface StorageConfig {
-  type: 'json' | 'sqlite' | 'postgresql'
+  type: "json" | "sqlite" | "postgresql";
   // ... config per type
 }
 
-export async function createRepository(config: StorageConfig): Promise<StorageRepository> {
+export async function createRepository(
+  config: StorageConfig,
+): Promise<StorageRepository> {
   switch (config.type) {
-    case 'json':
-      return new JSONStorageRepository(config)
-    case 'sqlite':
-      return new SQLiteStorageRepository(config)
-    case 'postgresql':
-      return new PostgresStorageRepository(config)
+    case "json":
+      return new JSONStorageRepository(config);
+    case "sqlite":
+      return new SQLiteStorageRepository(config);
+    case "postgresql":
+      return new PostgresStorageRepository(config);
   }
 }
 ```
@@ -544,10 +557,10 @@ export async function createRepository(config: StorageConfig): Promise<StorageRe
 async function migrate(jsonPath: string, sqlitePath: string) {
   const jsonRepo = new JSONStorageRepository({ type: 'json', path: jsonPath })
   const sqliteRepo = new SQLiteStorageRepository({ type: 'sqlite', path: sqlitePath })
-  
+
   await jsonRepo.initialize()
   await sqliteRepo.initialize()
-  
+
   // Migrate in dependency order
   for (const project of await jsonRepo.listProjects(...)) {
     await sqliteRepo.createProject(project)
@@ -556,7 +569,7 @@ async function migrate(jsonPath: string, sqlitePath: string) {
     await sqliteRepo.createPrompt(prompt)
   }
   // ... versions, critiques, refinements, styleProfiles, testRuns
-  
+
   // Verify counts match
   const jsonStats = await jsonRepo.getStats()
   const sqliteStats = await sqliteRepo.getStats()
@@ -637,15 +650,15 @@ async updatePrompt(id: string, updates: Partial<PromptEntity>): Promise<void> {
   await this.ensureInitialized()
   const existing = this.data.prompts[id]
   if (!existing) throw new NotFoundError()
-  
+
   const expectedVersion = existing.version
   const newVersion = expectedVersion + 1
-  
+
   // Verify version hasn't changed (if loaded externally)
   if (updates.version !== undefined && updates.version !== expectedVersion) {
     throw new OptimisticLockError()
   }
-  
+
   this.data.prompts[id] = { ...existing, ...updates, version: newVersion }
   this.scheduleSave()
 }
@@ -657,10 +670,10 @@ async updatePrompt(id: string, updates: Partial<PromptEntity>): Promise<void> {
 // Use indexes for common filters
 async listPrompts(filters?: PromptFilters, options?: QueryOptions): Promise<PromptEntity[]> {
   await this.ensureInitialized()
-  
+
   // Start with smallest candidate set using indexes
   let candidateIds: Set<string> | null = null
-  
+
   if (filters?.targetId && filters?.outputLanguage) {
     // Composite index lookup
     const key = `${filters.targetId}:${filters.outputLanguage}`
@@ -670,12 +683,12 @@ async listPrompts(filters?: PromptFilters, options?: QueryOptions): Promise<Prom
   } else if (filters?.status) {
     candidateIds = new Set(this.indexes.byStatus[filters.status] || [])
   }
-  
+
   // Convert to items
-  let items = candidateIds 
+  let items = candidateIds
     ? Array.from(candidateIds).map(id => this.data.prompts[id]).filter(Boolean)
     : Object.values(this.data.prompts)
-  
+
   // ... remaining filters ...
 }
 ```
@@ -684,31 +697,31 @@ async listPrompts(filters?: PromptFilters, options?: QueryOptions): Promise<Prom
 
 ## 11. Recommendations Summary
 
-| Priority | Area | Action |
-|----------|------|--------|
-| 🔴 **Critical** | Data Integrity | Add foreign key enforcement, optimistic locking, atomic writes |
-| 🔴 **Critical** | Concurrency | Implement file locking or migrate to SQLite immediately for multi-process |
-| 🟠 **High** | Performance | Add missing indexes, batch writes, async I/O |
-| 🟠 **High** | Schema | Normalize JSON blobs (understandings, critiques, versions) |
-| 🟡 **Medium** | Migration | Build SQLite adapter + migration tool |
-| 🟡 **Medium** | Test Runs | Normalize test run iterations, add retention policy |
-| 🟢 **Low** | Observability | Add query timing, slow query detection |
-| 🟢 **Low** | Backup | Automated backup + restore verification |
+| Priority        | Area           | Action                                                                    |
+| --------------- | -------------- | ------------------------------------------------------------------------- |
+| 🔴 **Critical** | Data Integrity | Add foreign key enforcement, optimistic locking, atomic writes            |
+| 🔴 **Critical** | Concurrency    | Implement file locking or migrate to SQLite immediately for multi-process |
+| 🟠 **High**     | Performance    | Add missing indexes, batch writes, async I/O                              |
+| 🟠 **High**     | Schema         | Normalize JSON blobs (understandings, critiques, versions)                |
+| 🟡 **Medium**   | Migration      | Build SQLite adapter + migration tool                                     |
+| 🟡 **Medium**   | Test Runs      | Normalize test run iterations, add retention policy                       |
+| 🟢 **Low**      | Observability  | Add query timing, slow query detection                                    |
+| 🟢 **Low**      | Backup         | Automated backup + restore verification                                   |
 
 ---
 
 ## 12. Code Quality Issues Found
 
-| File | Line | Issue |
-|------|------|-------|
-| `json-adapter.ts` | 744 | `require('crypto')` inside function - should be top-level import |
-| `json-adapter.ts` | 169-180 | `sourceHash` filter parses every version's IR snapshot - O(n×m) |
-| `json-adapter.ts` | 213-221 | `hasRendered` filter parses every version - O(n×m) |
-| `json-adapter.ts` | 223-240 | `verdict`/`minScore`/`maxScore` parses critique JSON per prompt |
-| `json-adapter.ts` | 680-740 | `restoreVersionAsNew` duplicates logic from `createPrompt` |
-| `json-adapter.ts` | 92-98 | `save()` is synchronous, blocks event loop |
-| `types.ts` | 286-340 | `TestRunEntity.output: unknown` - type unsafe |
-| `types.ts` | 71, 74, 77, 80 | Understanding JSON string fields should be normalized types |
+| File              | Line           | Issue                                                            |
+| ----------------- | -------------- | ---------------------------------------------------------------- |
+| `json-adapter.ts` | 744            | `require('crypto')` inside function - should be top-level import |
+| `json-adapter.ts` | 169-180        | `sourceHash` filter parses every version's IR snapshot - O(n×m)  |
+| `json-adapter.ts` | 213-221        | `hasRendered` filter parses every version - O(n×m)               |
+| `json-adapter.ts` | 223-240        | `verdict`/`minScore`/`maxScore` parses critique JSON per prompt  |
+| `json-adapter.ts` | 680-740        | `restoreVersionAsNew` duplicates logic from `createPrompt`       |
+| `json-adapter.ts` | 92-98          | `save()` is synchronous, blocks event loop                       |
+| `types.ts`        | 286-340        | `TestRunEntity.output: unknown` - type unsafe                    |
+| `types.ts`        | 71, 74, 77, 80 | Understanding JSON string fields should be normalized types      |
 
 ---
 
@@ -723,4 +736,4 @@ async listPrompts(filters?: PromptFilters, options?: QueryOptions): Promise<Prom
 
 ---
 
-*Review completed by Database Optimizer agent. For questions on PostgreSQL tuning, indexing strategies, or migration execution, consult the engineering-database-optimizer specialist.*
+_Review completed by Database Optimizer agent. For questions on PostgreSQL tuning, indexing strategies, or migration execution, consult the engineering-database-optimizer specialist._

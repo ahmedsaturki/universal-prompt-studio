@@ -1,4 +1,4 @@
-import { PromptIR } from '@prompt-studio/core';
+import { PromptIR } from "@prompt-studio/core";
 
 export interface PromptVersion {
   id: string;
@@ -28,7 +28,12 @@ export class VersionControlService {
   private versions: Map<string, PromptVersion[]> = new Map();
   private currentVersions: Map<string, string> = new Map(); // promptId -> currentVersionId
 
-  async createVersion(promptId: string, ir: PromptIR, message: string, author: string): Promise<PromptVersion> {
+  async createVersion(
+    promptId: string,
+    ir: PromptIR,
+    message: string,
+    author: string,
+  ): Promise<PromptVersion> {
     const promptVersions = this.versions.get(promptId) || [];
     const nextVersionNumber = promptVersions.length + 1;
     const versionString = `v${nextVersionNumber}.0.0`;
@@ -50,7 +55,11 @@ export class VersionControlService {
     return newVersion;
   }
 
-  async getVersions(promptId: string, page = 1, limit = 10): Promise<PaginatedVersions> {
+  async getVersions(
+    promptId: string,
+    page = 1,
+    limit = 10,
+  ): Promise<PaginatedVersions> {
     const promptVersions = this.versions.get(promptId) || [];
     const total = promptVersions.length;
     const totalPages = Math.ceil(total / limit);
@@ -68,26 +77,43 @@ export class VersionControlService {
     };
   }
 
-  async getVersion(promptId: string, versionId: string): Promise<PromptVersion | undefined> {
+  async getVersion(
+    promptId: string,
+    versionId: string,
+  ): Promise<PromptVersion | undefined> {
     const promptVersions = this.versions.get(promptId) || [];
     return promptVersions.find((v) => v.id === versionId);
   }
 
-  async getCurrentVersion(promptId: string): Promise<PromptVersion | undefined> {
+  async getCurrentVersion(
+    promptId: string,
+  ): Promise<PromptVersion | undefined> {
     const currentVersionId = this.currentVersions.get(promptId);
     if (!currentVersionId) return undefined;
     return this.getVersion(promptId, currentVersionId);
   }
 
-  async rollback(promptId: string, versionId: string): Promise<PromptVersion | undefined> {
+  async rollback(
+    promptId: string,
+    versionId: string,
+  ): Promise<PromptVersion | undefined> {
     const version = await this.getVersion(promptId, versionId);
     if (!version) return undefined;
 
     // Create a new version for the rollback event
-    return this.createVersion(promptId, version.ir, `Rollback to ${version.version}`, 'System');
+    return this.createVersion(
+      promptId,
+      version.ir,
+      `Rollback to ${version.version}`,
+      "System",
+    );
   }
 
-  async compareVersions(promptId: string, v1Id: string, v2Id: string): Promise<VersionDiff | undefined> {
+  async compareVersions(
+    promptId: string,
+    v1Id: string,
+    v2Id: string,
+  ): Promise<VersionDiff | undefined> {
     const v1 = await this.getVersion(promptId, v1Id);
     const v2 = await this.getVersion(promptId, v2Id);
 
@@ -104,7 +130,16 @@ export class VersionControlService {
     const diff: Record<string, any> = {};
 
     // Simple diff implementation for IR fields that exist in PromptIR
-    const fields: (keyof PromptIR)[] = ['schemaVersion', 'id', 'sourceHash', 'outputLanguage', 'tags', 'createdAt', 'updatedAt', 'rendered'];
+    const fields: (keyof PromptIR)[] = [
+      "schemaVersion",
+      "id",
+      "sourceHash",
+      "outputLanguage",
+      "tags",
+      "createdAt",
+      "updatedAt",
+      "rendered",
+    ];
 
     for (const field of fields) {
       if (JSON.stringify(oldIr[field]) !== JSON.stringify(newIr[field])) {

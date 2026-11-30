@@ -4,78 +4,86 @@
  * Fast, reliable checks that can be run without LLM intervention.
  */
 
-import type { DeterministicCheck, DeterministicCheckResult, PromptIR } from './ir.js'
+import type {
+  DeterministicCheck,
+  DeterministicCheckResult,
+  PromptIR,
+} from "./ir.js";
 
 /**
  * Check result type (alias for compatibility)
  */
 export type CheckResult = DeterministicCheckResult & {
-  message?: string
-}
+  message?: string;
+};
 
 /**
  * Default deterministic checks (v1)
  */
-export const DEFAULT_DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> = {
-  unfilled_placeholders: {
-    id: 'unfilled_placeholders',
-    name: 'Unfilled Placeholders',
-    description: 'Checks for {{placeholder}} patterns that were not filled',
-    severity: 'error'
-  },
-  malformed_xml: {
-    id: 'malformed_xml',
-    name: 'Malformed XML',
-    description: 'Checks for mismatched or unclosed XML tags in XML-structured prompts',
-    severity: 'error'
-  },
-  missing_success_criteria: {
-    id: 'missing_success_criteria',
-    name: 'Missing Success Criteria',
-    description: 'Verifies that success criteria or "done when" is present',
-    severity: 'warning'
-  },
-  contradictory_directives: {
-    id: 'contradictory_directives',
-    name: 'Contradictory Directives',
-    description: "Detects conflicting instructions (e.g., 'be brief' and 'be detailed')",
-    severity: 'warning'
-  },
-  length_limit: {
-    id: 'length_limit',
-    name: 'Length Limit',
-    description: 'Checks if content exceeds target-specific length limits',
-    severity: 'warning'
-  },
-  assumption_tags: {
-    id: 'assumption_tags',
-    name: 'Assumption Tags',
-    description: 'Verifies all assumptions are properly tagged as DEFAULT or INFERRED',
-    severity: 'info'
-  },
-  source_references: {
-    id: 'source_references',
-    name: 'Source References',
-    description: 'Verifies provenance links exist for substantive content',
-    severity: 'info'
-  },
-  hard_constraints: {
-    id: 'hard_constraints',
-    name: 'Hard Constraints',
-    description: 'Validates all hard constraints are properly specified',
-    severity: 'error'
-  }
-}
+export const DEFAULT_DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> =
+  {
+    unfilled_placeholders: {
+      id: "unfilled_placeholders",
+      name: "Unfilled Placeholders",
+      description: "Checks for {{placeholder}} patterns that were not filled",
+      severity: "error",
+    },
+    malformed_xml: {
+      id: "malformed_xml",
+      name: "Malformed XML",
+      description:
+        "Checks for mismatched or unclosed XML tags in XML-structured prompts",
+      severity: "error",
+    },
+    missing_success_criteria: {
+      id: "missing_success_criteria",
+      name: "Missing Success Criteria",
+      description: 'Verifies that success criteria or "done when" is present',
+      severity: "warning",
+    },
+    contradictory_directives: {
+      id: "contradictory_directives",
+      name: "Contradictory Directives",
+      description:
+        "Detects conflicting instructions (e.g., 'be brief' and 'be detailed')",
+      severity: "warning",
+    },
+    length_limit: {
+      id: "length_limit",
+      name: "Length Limit",
+      description: "Checks if content exceeds target-specific length limits",
+      severity: "warning",
+    },
+    assumption_tags: {
+      id: "assumption_tags",
+      name: "Assumption Tags",
+      description:
+        "Verifies all assumptions are properly tagged as DEFAULT or INFERRED",
+      severity: "info",
+    },
+    source_references: {
+      id: "source_references",
+      name: "Source References",
+      description: "Verifies provenance links exist for substantive content",
+      severity: "info",
+    },
+    hard_constraints: {
+      id: "hard_constraints",
+      name: "Hard Constraints",
+      description: "Validates all hard constraints are properly specified",
+      severity: "error",
+    },
+  };
 
 /**
  * Pattern to detect unfilled placeholders
  */
-const PLACEHOLDER_PATTERN = /\{\{[^}]+\}\}/g
+const PLACEHOLDER_PATTERN = /\{\{[^}]+\}\}/g;
 
 /**
  * Common XML tags that should be properly closed
  */
-const XML_TAG_PATTERN = /<[^>]+>/g
+const XML_TAG_PATTERN = /<[^>]+>/g;
 
 /**
  * Det_checks array (exported for testing)
@@ -85,24 +93,29 @@ export const DET_CHECKS: DeterministicCheck[] = [
   DEFAULT_DETERMINISTIC_CHECKS.malformed_xml,
   DEFAULT_DETERMINISTIC_CHECKS.missing_success_criteria,
   DEFAULT_DETERMINISTIC_CHECKS.contradictory_directives,
-  { id: 'length_limits', name: 'Length Limits', description: 'Checks if content exceeds target-specific length limits', severity: 'warning' },
+  {
+    id: "length_limits",
+    name: "Length Limits",
+    description: "Checks if content exceeds target-specific length limits",
+    severity: "warning",
+  },
   DEFAULT_DETERMINISTIC_CHECKS.assumption_tags,
   DEFAULT_DETERMINISTIC_CHECKS.source_references,
-  DEFAULT_DETERMINISTIC_CHECKS.hard_constraints
-]
+  DEFAULT_DETERMINISTIC_CHECKS.hard_constraints,
+];
 
 /**
  * Contradictory keyword pairs
  */
 const CONTRADICTIONS: [string, string][] = [
-  ['be brief', 'provide detailed'],
-  ['concise', 'comprehensive'],
-  ['short', 'long-form'],
-  ['quick summary', 'exhaustive analysis'],
-  ['minimal', 'maximum'],
-  ['simple', 'complex'],
-  ['strict', 'flexible']
-]
+  ["be brief", "provide detailed"],
+  ["concise", "comprehensive"],
+  ["short", "long-form"],
+  ["quick summary", "exhaustive analysis"],
+  ["minimal", "maximum"],
+  ["simple", "complex"],
+  ["strict", "flexible"],
+];
 
 /**
  * Run all deterministic checks on a prompt
@@ -110,158 +123,176 @@ const CONTRADICTIONS: [string, string][] = [
 export function runDeterministicChecks(
   content: PromptIR | string,
   options?: {
-    maxLength?: number
-    requiresSuccessCriteria?: boolean
-    hasXml?: boolean
-  }
+    maxLength?: number;
+    requiresSuccessCriteria?: boolean;
+    hasXml?: boolean;
+  },
 ): CheckResult[] {
   // Extract content string from PromptIR if needed
-  const contentStr = typeof content === 'string' ? content : content.rendered || ''
-  const results: CheckResult[] = []
+  const contentStr =
+    typeof content === "string" ? content : content.rendered || "";
+  const results: CheckResult[] = [];
 
   // Check 1: Unfilled placeholders
   // A placeholder like {{name}} is unfilled. Named tags with a value such as
   // {{source:xyz}} or {{assumption:xyz}} carry content and are not placeholders.
-  const rawPlaceholderMatch = contentStr.match(PLACEHOLDER_PATTERN) ?? []
-  const placeholderMatch = rawPlaceholderMatch.filter(p => !p.includes(':'))
+  const rawPlaceholderMatch = contentStr.match(PLACEHOLDER_PATTERN) ?? [];
+  const placeholderMatch = rawPlaceholderMatch.filter((p) => !p.includes(":"));
   results.push({
-    checkId: 'unfilled_placeholders',
+    checkId: "unfilled_placeholders",
     passed: placeholderMatch.length === 0,
-    details: placeholderMatch.length > 0
-      ? `Found ${placeholderMatch.length} unfilled placeholders: ${placeholderMatch.join(', ')}`
-      : undefined,
-    message: placeholderMatch.length > 0
-      ? `Found ${placeholderMatch.length} unfilled placeholders: ${placeholderMatch.join(', ')}`
-      : undefined
-  })
+    details:
+      placeholderMatch.length > 0
+        ? `Found ${placeholderMatch.length} unfilled placeholders: ${placeholderMatch.join(", ")}`
+        : undefined,
+    message:
+      placeholderMatch.length > 0
+        ? `Found ${placeholderMatch.length} unfilled placeholders: ${placeholderMatch.join(", ")}`
+        : undefined,
+  });
 
   // Check 2: Malformed XML (if content appears to be XML)
-  const hasXmlContent = contentStr.includes('<') && contentStr.includes('>')
+  const hasXmlContent = contentStr.includes("<") && contentStr.includes(">");
   if (hasXmlContent) {
-    const matches = contentStr.match(XML_TAG_PATTERN)
-    const openTags = matches?.filter(m => !m.startsWith('</')) ?? []
-    const closeTags = matches?.filter(m => m.startsWith('</')) ?? []
+    const matches = contentStr.match(XML_TAG_PATTERN);
+    const openTags = matches?.filter((m) => !m.startsWith("</")) ?? [];
+    const closeTags = matches?.filter((m) => m.startsWith("</")) ?? [];
 
     // Simple check: same number of open and close tags
-    const valid = openTags.length === closeTags.length && openTags.length > 0
-    const details = valid ? undefined : `Unbalanced XML tags. Open: ${openTags.length}, Close: ${closeTags.length}`
+    const valid = openTags.length === closeTags.length && openTags.length > 0;
+    const details = valid
+      ? undefined
+      : `Unbalanced XML tags. Open: ${openTags.length}, Close: ${closeTags.length}`;
     results.push({
-      checkId: 'malformed_xml',
+      checkId: "malformed_xml",
       passed: valid,
       details,
-      message: details
-    })
+      message: details,
+    });
   }
 
   // Check 3: Missing success criteria
   const successCriteriaIndicators = [
-    'success criteria',
-    'done when',
-    'expected output',
-    'should look like',
-    'output format',
-    'you will know it worked when'
-  ]
-  const hasSuccessCriteria = successCriteriaIndicators.some(phrase =>
-    contentStr.toLowerCase().includes(phrase)
-  )
-  const criteriaDetails = !options?.requiresSuccessCriteria || hasSuccessCriteria ? undefined : 'No success criteria or output specification found'
+    "success criteria",
+    "done when",
+    "expected output",
+    "should look like",
+    "output format",
+    "you will know it worked when",
+  ];
+  const hasSuccessCriteria = successCriteriaIndicators.some((phrase) =>
+    contentStr.toLowerCase().includes(phrase),
+  );
+  const criteriaDetails =
+    !options?.requiresSuccessCriteria || hasSuccessCriteria
+      ? undefined
+      : "No success criteria or output specification found";
   results.push({
-    checkId: 'missing_success_criteria',
+    checkId: "missing_success_criteria",
     passed: !options?.requiresSuccessCriteria || hasSuccessCriteria,
     details: criteriaDetails,
-    message: criteriaDetails
-  })
+    message: criteriaDetails,
+  });
 
   // Check 4: Contradictory directives
-  const contradictionsFound: string[] = []
-  const lowerContent = contentStr.toLowerCase()
+  const contradictionsFound: string[] = [];
+  const lowerContent = contentStr.toLowerCase();
   for (const [a, b] of CONTRADICTIONS) {
     if (lowerContent.includes(a) && lowerContent.includes(b)) {
-      contradictionsFound.push(`"${a}" and "${b}"`)
+      contradictionsFound.push(`"${a}" and "${b}"`);
     }
   }
-  const contradictionDetails = contradictionsFound.length > 0
-    ? `Found contradictory directives: ${contradictionsFound.join(', ')}`
-    : undefined
+  const contradictionDetails =
+    contradictionsFound.length > 0
+      ? `Found contradictory directives: ${contradictionsFound.join(", ")}`
+      : undefined;
   results.push({
-    checkId: 'contradictory_directives',
+    checkId: "contradictory_directives",
     passed: contradictionsFound.length === 0,
     details: contradictionDetails,
-    message: contradictionDetails
-  })
+    message: contradictionDetails,
+  });
 
   // Check 5: Length limit
   if (options?.maxLength) {
-    const exceeds = contentStr.length > options.maxLength
+    const exceeds = contentStr.length > options.maxLength;
     const lengthDetails = exceeds
       ? `Content is ${contentStr.length} chars, exceeds limit of ${options.maxLength}`
-      : undefined
+      : undefined;
     results.push({
-      checkId: 'length_limit',
+      checkId: "length_limit",
       passed: !exceeds,
       details: lengthDetails,
-      message: lengthDetails
-    })
+      message: lengthDetails,
+    });
   }
 
   // Check 6: Assumption tags (check for {{assumption:xyz}} pattern)
-  const assumptionPattern = /\{\{assumption:[^}]+\}\}/gi
-  const hasAssumptions = assumptionPattern.test(contentStr)
-  const assumptionMatch = contentStr.match(assumptionPattern)
+  const assumptionPattern = /\{\{assumption:[^}]+\}\}/gi;
+  const hasAssumptions = assumptionPattern.test(contentStr);
+  const assumptionMatch = contentStr.match(assumptionPattern);
   const assumptionDetails = assumptionMatch
     ? `Found ${assumptionMatch.length} assumption tag(s)`
-    : undefined
+    : undefined;
   results.push({
-    checkId: 'assumption_tags',
+    checkId: "assumption_tags",
     passed: true, // Info-level, always pass
     details: assumptionDetails,
-    message: assumptionDetails
-  })
+    message: assumptionDetails,
+  });
 
   // Check 7: Hard constraints (check for {{constraint:xyz}} pattern or explicit constraints section)
-  const constraintIndicators = ['constraint:', 'must ', 'cannot ', 'will not', 'required']
-  const hasConstraints = constraintIndicators.some(ind =>
-    contentStr.toLowerCase().includes(ind)
-  )
-  const constraintDetails = !hasConstraints ? 'No hard constraints found' : undefined
+  const constraintIndicators = [
+    "constraint:",
+    "must ",
+    "cannot ",
+    "will not",
+    "required",
+  ];
+  const hasConstraints = constraintIndicators.some((ind) =>
+    contentStr.toLowerCase().includes(ind),
+  );
+  const constraintDetails = !hasConstraints
+    ? "No hard constraints found"
+    : undefined;
   results.push({
-    checkId: 'hard_constraints',
+    checkId: "hard_constraints",
     passed: hasConstraints,
     details: constraintDetails,
-    message: constraintDetails
-  })
+    message: constraintDetails,
+  });
 
   // Check 8: Source references (for provenance tracking)
-  const sourceRefPattern = /\{\{source:[^}]+\}\}/gi
-  const sourceRefMatch = contentStr.match(sourceRefPattern)
+  const sourceRefPattern = /\{\{source:[^}]+\}\}/gi;
+  const sourceRefMatch = contentStr.match(sourceRefPattern);
   const sourceDetails = sourceRefMatch
     ? `Found ${sourceRefMatch.length} source reference tag(s)`
-    : undefined
+    : undefined;
   results.push({
-    checkId: 'source_references',
+    checkId: "source_references",
     passed: sourceRefMatch !== null,
     details: sourceDetails,
-    message: sourceDetails
-  })
+    message: sourceDetails,
+  });
 
-  return results
+  return results;
 }
 
 /**
  * Re-export PromptIR type for convenience
  */
-export type { PromptIR } from './ir.js'
+export type { PromptIR } from "./ir.js";
 
 /**
  * Check if any error-level check failed
  */
 export function hasCriticalError(results: CheckResult[]): boolean {
-  return results.some(r =>
-    r.checkId === 'unfilled_placeholders' ||
-    r.checkId === 'malformed_xml' ||
-    r.checkId === 'hard_constraints' && !r.passed
-  )
+  return results.some(
+    (r) =>
+      r.checkId === "unfilled_placeholders" ||
+      r.checkId === "malformed_xml" ||
+      (r.checkId === "hard_constraints" && !r.passed),
+  );
 }
 
 /**
@@ -269,6 +300,11 @@ export function hasCriticalError(results: CheckResult[]): boolean {
  */
 export function getWarnings(results: CheckResult[]): string[] {
   return results
-    .filter(r => r.details && r.checkId !== 'unfilled_placeholders' && r.checkId !== 'malformed_xml')
-    .map(r => r.details!)
+    .filter(
+      (r) =>
+        r.details &&
+        r.checkId !== "unfilled_placeholders" &&
+        r.checkId !== "malformed_xml",
+    )
+    .map((r) => r.details!);
 }
