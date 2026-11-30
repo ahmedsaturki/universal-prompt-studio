@@ -14,8 +14,13 @@ import { PipelineRunner } from '@prompt-studio/pipeline'
 import type { PipelineConfig } from '@prompt-studio/pipeline'
 import type { PromptIR, Intent, Constraint, Preference, Gap, Contradiction } from '@prompt-studio/core'
 import { exportPrompt } from '@prompt-studio/core'
+import { VersionControlService } from './version-control.js'
 
 const SUPPORTED_LANGUAGES = ['en', 'es', 'fr', 'de', 'zh', 'ja', 'ko'] as const
+
+// Version control service instance
+const versionControlService = VersionControlService.getInstance()
+
 import type {
   CompileRequest,
   CompileResponse,
@@ -79,6 +84,7 @@ import {
   getWebhookDeliveriesHandler
 } from './webhooks/index.js'
 import { generateApiKey, keyRepository, hasScopeFromArray } from './keys.js'
+import { analyticsMiddleware, createAnalyticsEndpoints } from './analytics.js'
 
 // ============================================================================
 // Webhook Manager Instance
@@ -165,6 +171,9 @@ app.use(contentTypeValidationMiddleware)
 
 // Request logging (remove in production or use proper logger)
 app.use(requestLoggingMiddleware)
+
+// Analytics middleware (records events for all requests)
+app.use(analyticsMiddleware)
 
 // Health check (no auth, no rate limit)
 app.get('/health', (req: Request, res: Response) => {
@@ -1485,6 +1494,188 @@ app.get(`${API_BASE_PATH}/prompts/:id/versions`, authMiddleware, async (req: Req
 })
 
 // ============================================================================
+// Phase 10: Version Control Endpoints
+// ============================================================================
+
+/**
+ * Create a new version of a prompt
+ */
+app.post(`${API_BASE_PATH}/prompts/:id/versions`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as { message: string; author: string }
+    if (!body.message || typeof body.message !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'message',
+        message: 'Version message is required'
+      })
+      return
+    }
+    if (!body.author || typeof body.author !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'author',
+        message: 'Author is required'
+      })
+      return
+    }
+
+    const prompt = await storage.getPrompt(req.params.id)
+    if (!prompt) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'Prompt not found')
+      return
+    }
+
+    // Convert PromptEntity to PromptIR
+    const ir: PromptIR = {
+      schemaVersion: '1.0.0',
+      id: prompt.id,
+      sourceHash: prompt.contentHash,
+      outputLanguage: prompt.outputLanguage,
+      intent: {
+        goal: prompt.content.substring(0, 200),
+        audience: 'developer',
+        successCriteria: 'Clear, actionable prompt output',
+        constraints: [],
+        preferences: [],
+        nonGoals: [],
+        knownUnknowns: [],
+        contradictions: [],
+        failureModes: []
+      },
+      target: { id: prompt.targetId, version: '1.0.0' },
+      tags: prompt.tags,
+      createdAt: prompt.createdAt,
+      updatedAt: prompt.updatedAt,
+      rendered: prompt.content
+    }
+
+    const version = await versionControlService.createVersion(
+      req.params.id,
+      ir,
+      body.message,
+      body.author
+    )
+
+    addRateLimitHeaders(res)
+    res.status(201).json({
+      version: {
+        id: version.id,
+        promptId: version.promptId,
+        version: version.version,
+        message: version.message,
+        timestamp: version.timestamp,
+        author: version.author,
+      },
+      requestId: (req as any).id
+    })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to create version', { error: errMsg })
+  }
+})
+
+/**
+ * Get current version of a prompt
+ */
+app.get(`${API_BASE_PATH}/prompts/:id/current-version`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const version = await versionControlService.getCurrentVersion(req.params.id)
+
+    if (!version) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'No versions found for this prompt')
+      return
+    }
+
+    addRateLimitHeaders(res)
+    res.json({
+      version: {
+        id: version.id,
+        promptId: version.promptId,
+        version: version.version,
+        message: version.message,
+        timestamp: version.timestamp,
+        author: version.author,
+      },
+      requestId: (req as any).id
+    })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get current version', { error: errMsg })
+  }
+})
+
+/**
+ * Compare two versions of a prompt
+ */
+app.post(`${API_BASE_PATH}/prompts/:id/versions/compare`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as { v1Id: string; v2Id: string }
+    if (!body.v1Id || !body.v2Id) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'v1Id/v2Id',
+        message: 'Both version IDs are required'
+      })
+      return
+    }
+
+    const diff = await versionControlService.compareVersions(
+      req.params.id,
+      body.v1Id,
+      body.v2Id
+    )
+
+    if (!diff) {
+      sendError(res, 404, ERROR_TYPES.NOT_FOUND, 'One or both versions not found')
+      return
+    }
+
+    addRateLimitHeaders(res)
+    res.json({
+      diff: {
+        oldVersion: diff.oldVersion,
+        newVersion: diff.newVersion,
+        changes: diff.diff,
+      },
+      requestId: (req as any).id
+    })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to compare versions', { error: errMsg })
+  }
+})
+
+/**
+ * Get version history with pagination
+ */
+app.get(`${API_BASE_PATH}/prompts/:id/versions/paginated`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1
+    const limit = parseInt(req.query.limit as string) || 10
+
+    const paginated = await versionControlService.getVersions(req.params.id, page, limit)
+
+    addRateLimitHeaders(res)
+    res.json({
+      versions: paginated.versions.map((v: any) => ({
+        id: v.id,
+        promptId: v.promptId,
+        version: v.version,
+        message: v.message,
+        timestamp: v.timestamp,
+        author: v.author,
+      })),
+      total: paginated.total,
+      page: paginated.page,
+      limit: paginated.limit,
+      totalPages: paginated.totalPages,
+      requestId: (req as any).id
+    })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get version history', { error: errMsg })
+  }
+})
+
+// ============================================================================
 // Phase 4: Style Profile Endpoints (Versioned)
 // ============================================================================
 
@@ -1958,7 +2149,16 @@ const knownRoutes = [
   { path: '/v1/style-profiles/:id/reset', methods: ['POST'] },
   { path: '/v1/webhooks', methods: ['GET', 'POST'] },
   { path: '/v1/webhooks/:id', methods: ['GET', 'PATCH', 'DELETE'] },
-  { path: '/v1/webhooks/:id/deliveries', methods: ['GET'] }
+  { path: '/v1/webhooks/:id/deliveries', methods: ['GET'] },
+  { path: '/v1/templates', methods: ['GET', 'POST'] },
+  { path: '/v1/templates/:id', methods: ['GET', 'PATCH', 'DELETE'] },
+  { path: '/v1/templates/:id/usage', methods: ['POST'] },
+  { path: '/v1/templates/:id/share', methods: ['POST'] },
+  { path: '/v1/templates/:id/collaborators', methods: ['GET'] },
+  { path: '/v1/templates/:id/collaborators/:userId', methods: ['PATCH', 'DELETE'] },
+  { path: '/v1/templates/:id/metrics', methods: ['GET'] },
+  { path: '/v1/templates/import', methods: ['POST'] },
+  { path: '/v1/templates/export', methods: ['POST'] }
 ]
 
 // Add before 404 handler - check for method not allowed
@@ -1980,6 +2180,697 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
 
   next()
+})
+
+// ============================================================================
+// Analytics Endpoints
+// ============================================================================
+
+createAnalyticsEndpoints(app, API_BASE_PATH)
+
+// ============================================================================
+// Phase 10: Template Management Endpoints
+// ============================================================================
+
+/**
+ * Get template library with search and filter
+ */
+app.get(`${API_BASE_PATH}/templates`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const query = req.query as {
+      search?: string;
+      category?: string;
+      tags?: string;
+      page?: string;
+      limit?: string;
+    }
+
+    const page = parseInt(query.page || '1')
+    const limit = parseInt(query.limit || '10')
+    const search = query.search || ''
+    const category = query.category || 'All'
+    const tags = query.tags ? query.tags.split(',') : []
+
+    // In a real implementation, this would query a database
+    // For now, we'll return mock data similar to TemplateLibrary
+    const mockTemplates = [
+      {
+        id: '1',
+        name: 'Project Brainstorming',
+        category: 'Creative',
+        description: 'Generate innovative project ideas with structured analysis.',
+        content: 'I need to brainstorm a new project for...',
+        version: '1.0.0',
+        tags: ['brainstorm', 'innovation', 'ideation'],
+        author: 'System',
+        createdAt: '2026-01-15T10:30:00Z',
+        updatedAt: '2026-01-15T10:30:00Z',
+        usageCount: 42,
+        averageRating: 4.8
+      },
+      {
+        id: '2',
+        name: 'Code Refactoring',
+        category: 'Technical',
+        description: 'Optimize and clean up existing codebases.',
+        content: 'Review and refactor the following code snippet...',
+        version: '1.2.0',
+        tags: ['code', 'refactor', 'clean-code'],
+        author: 'System',
+        createdAt: '2026-01-16T14:22:00Z',
+        updatedAt: '2026-01-16T14:22:00Z',
+        usageCount: 128,
+        averageRating: 4.9
+      },
+      {
+        id: '3',
+        name: 'Business Strategy Plan',
+        category: 'Business',
+        description: 'Develop comprehensive business strategies and roadmaps.',
+        content: 'Create a business strategy plan for...',
+        version: '1.1.0',
+        tags: ['strategy', 'business', 'roadmap'],
+        author: 'System',
+        createdAt: '2026-01-17T09:15:00Z',
+        updatedAt: '2026-01-17T09:15:00Z',
+        usageCount: 89,
+        averageRating: 4.6
+      },
+      {
+        id: '4',
+        name: 'Educational Explainer',
+        category: 'Educational',
+        description: 'Break down complex topics into simple, understandable explanations.',
+        content: 'Explain the following concept to a beginner...',
+        version: '1.0.5',
+        tags: ['education', 'learning', 'explanation'],
+        author: 'System',
+        createdAt: '2026-01-18T11:45:00Z',
+        updatedAt: '2026-01-18T11:45:00Z',
+        usageCount: 67,
+        averageRating: 4.7
+      },
+      {
+        id: '5',
+        name: 'Email Professionalization',
+        category: 'Productivity',
+        description: 'Transform rough notes into professional business emails.',
+        content: 'Draft a professional email based on these points...',
+        version: '1.0.0',
+        tags: ['email', 'professional', 'writing'],
+        author: 'System',
+        createdAt: '2026-01-19T16:30:00Z',
+        updatedAt: '2026-01-19T16:30:00Z',
+        usageCount: 203,
+        averageRating: 4.5
+      }
+    ]
+
+    const filtered = mockTemplates.filter(t => {
+      const matchesSearch = t.name.toLowerCase().includes(search.toLowerCase()) ||
+                          t.description.toLowerCase().includes(search.toLowerCase()) ||
+                          t.tags.some(tag => tag.toLowerCase().includes(search.toLowerCase()))
+      const matchesCategory = category === 'All' || t.category === category
+      const matchesTags = tags.length === 0 || tags.every(tag => t.tags.includes(tag))
+      return matchesSearch && matchesCategory && matchesTags
+    })
+
+    const start = (page - 1) * limit
+    const end = start + limit
+    const paginated = filtered.slice(start, end)
+
+    addRateLimitHeaders(res)
+    res.json({
+      templates: paginated,
+      total: filtered.length,
+      page,
+      limit,
+      totalPages: Math.ceil(filtered.length / limit),
+      requestId: (req as any).id
+    })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get template library', { error: errMsg })
+  }
+})
+
+/**
+ * Create a new template
+ */
+app.post(`${API_BASE_PATH}/templates`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      name: string;
+      category: string;
+      description: string;
+      content: string;
+      tags: string[];
+      author?: string;
+    }
+
+    if (!body.name || typeof body.name !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'name',
+        message: 'Template name is required'
+      })
+      return
+    }
+
+    if (!body.content || typeof body.content !== 'string') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'content',
+        message: 'Template content is required'
+      })
+      return
+    }
+
+    const templateId = `template_${Date.now()}_${randomUUID().slice(0, 9)}`
+    const now = new Date().toISOString()
+    const author = body.author || 'current_user'
+
+    const template = {
+      id: templateId,
+      name: body.name,
+      category: body.category,
+      description: body.description,
+      content: body.content,
+      version: '1.0.0',
+      tags: body.tags || [],
+      author,
+      createdAt: now,
+      updatedAt: now,
+      usageCount: 0,
+      averageRating: 0
+    }
+
+    // In production, this would be stored in a database
+    // For now, we'll just return the created template
+
+    addRateLimitHeaders(res)
+    res.status(201).json({ template, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to create template', { error: errMsg })
+  }
+})
+
+/**
+ * Get template by ID
+ */
+app.get(`${API_BASE_PATH}/templates/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    // In production, this would query a database
+    // For now, return mock template
+    const mockTemplate = {
+      id: templateId,
+      name: 'Sample Template',
+      category: 'Productivity',
+      description: 'A sample template for demonstration',
+      content: 'This is a sample template content...',
+      version: '1.0.0',
+      tags: ['sample', 'demo'],
+      author: 'current_user',
+      createdAt: '2026-01-20T10:00:00Z',
+      updatedAt: '2026-01-20T10:00:00Z',
+      usageCount: 10,
+      averageRating: 4.2
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ template: mockTemplate, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get template', { error: errMsg })
+  }
+})
+
+/**
+ * Update template
+ */
+app.patch(`${API_BASE_PATH}/templates/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    const body = req.body as {
+      name?: string;
+      category?: string;
+      description?: string;
+      content?: string;
+      tags?: string[];
+    }
+
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    // In production, this would update the database
+    // For now, return updated template
+    const updatedTemplate = {
+      id: templateId,
+      name: body.name || 'Updated Template',
+      category: body.category || 'Productivity',
+      description: body.description || 'An updated template',
+      content: body.content || 'Updated content...',
+      version: '1.0.1',
+      tags: body.tags || ['updated'],
+      author: 'current_user',
+      createdAt: '2026-01-20T10:00:00Z',
+      updatedAt: new Date().toISOString(),
+      usageCount: 10,
+      averageRating: 4.2
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ template: updatedTemplate, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to update template', { error: errMsg })
+  }
+})
+
+/**
+ * Delete template
+ */
+app.delete(`${API_BASE_PATH}/templates/:id`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    // In production, this would delete from database
+    addRateLimitHeaders(res)
+    res.json({ message: 'Template deleted', requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to delete template', { error: errMsg })
+  }
+})
+
+/**
+ * Track template usage for performance metrics
+ */
+app.post(`${API_BASE_PATH}/templates/:id/usage`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    const body = req.body as {
+      used: boolean;
+      modified?: boolean;
+      durationMs?: number;
+      rating?: number;
+      feedback?: string;
+    }
+
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    // Record analytics event for template usage
+    ;(req as any).analytics.record('template_used', {
+      templateId,
+      used: body.used ?? true,
+      modified: body.modified ?? false,
+      durationMs: body.durationMs,
+      rating: body.rating,
+      feedback: body.feedback
+    }, {
+      durationMs: body.durationMs
+    })
+
+    addRateLimitHeaders(res)
+    res.json({ success: true, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to track template usage', { error: errMsg })
+  }
+})
+
+/**
+ * Export templates (JSON or CSV)
+ */
+app.post(`${API_BASE_PATH}/templates/export`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      format: 'JSON' | 'CSV';
+      templateIds?: string[];
+      includeVersions?: boolean;
+    }
+
+    if (!body.format || !['JSON', 'CSV'].includes(body.format)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'format',
+        message: 'Format must be JSON or CSV'
+      })
+      return
+    }
+
+    // In production, this would generate actual export data
+    const exportData = {
+      format: body.format,
+      timestamp: new Date().toISOString(),
+      templates: body.templateIds ? [] : [
+        {
+          id: '1',
+          name: 'Project Brainstorming',
+          category: 'Creative',
+          description: 'Generate innovative project ideas...',
+          content: 'I need to brainstorm a new project for...',
+          version: '1.0.0',
+          tags: ['brainstorm', 'innovation', 'ideation'],
+          author: 'System',
+          createdAt: '2026-01-15T10:30:00Z',
+          updatedAt: '2026-01-15T10:30:00Z'
+        }
+      ]
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ exportData, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to export templates', { error: errMsg })
+  }
+})
+
+/**
+ * Import templates from JSON or CSV
+ */
+app.post(`${API_BASE_PATH}/templates/import`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      format: 'JSON' | 'CSV';
+      data: string | object;
+      overwrite?: boolean;
+    }
+
+    if (!body.format || !['JSON', 'CSV'].includes(body.format)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'format',
+        message: 'Format must be JSON or CSV'
+      })
+      return
+    }
+
+    if (!body.data) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'data',
+        message: 'Import data is required'
+      })
+      return
+    }
+
+    let templates: any[] = []
+
+    if (body.format === 'JSON') {
+      const jsonData = typeof body.data === 'string' ? JSON.parse(body.data) : body.data
+      templates = jsonData.templates || (Array.isArray(jsonData) ? jsonData : [])
+    } else {
+      // CSV parsing - simplified for now
+      const csvData = typeof body.data === 'string' ? body.data : ''
+      const lines = csvData.trim().split('\n')
+      if (lines.length > 1) {
+        const headers = lines[0].split(',').map(h => h.trim())
+        templates = lines.slice(1).map(line => {
+          const values = line.split(',').map(v => v.trim())
+          const obj: any = {}
+          headers.forEach((h, i) => { obj[h] = values[i] })
+          return obj
+        })
+      }
+    }
+
+    // Process each template - create or update based on overwrite flag
+    const results = templates.map((t, index) => {
+      const templateId = `template_${Date.now()}_${index}_${randomUUID().slice(0, 6)}`
+      return {
+        id: templateId,
+        name: t.name || `Imported Template ${index + 1}`,
+        category: t.category || 'General',
+        description: t.description || '',
+        content: t.content || '',
+        version: t.version || '1.0.0',
+        tags: t.tags ? (Array.isArray(t.tags) ? t.tags : t.tags.split(',').map((s: string) => s.trim())) : [],
+        author: 'current_user',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        usageCount: 0,
+        averageRating: 0
+      }
+    })
+
+    addRateLimitHeaders(res)
+    res.status(201).json({ templates: results, imported: results.length, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to import templates', { error: errMsg })
+  }
+})
+
+/**
+ * Share template with another user (collaboration)
+ */
+app.post(`${API_BASE_PATH}/templates/:id/share`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    const body = req.body as {
+      userId: string;
+      permission: 'view' | 'edit' | 'admin';
+      message?: string;
+    }
+
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    if (!body.userId || !body.permission) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'userId',
+        message: 'User ID and permission are required'
+      })
+      return
+    }
+
+    if (!['view', 'edit', 'admin'].includes(body.permission)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'permission',
+        message: 'Permission must be view, edit, or admin'
+      })
+      return
+    }
+
+    // In production, this would create a sharing record in the database
+    const shareRecord = {
+      id: `share_${Date.now()}_${randomUUID().slice(0, 9)}`,
+      templateId,
+      sharedWith: body.userId,
+      permission: body.permission,
+      sharedBy: 'current_user',
+      message: body.message,
+      createdAt: new Date().toISOString(),
+      status: 'active'
+    }
+
+    // Record analytics event
+    ;(req as any).analytics.record('template_shared', {
+      templateId,
+      sharedWith: body.userId,
+      permission: body.permission
+    })
+
+    addRateLimitHeaders(res)
+    res.status(201).json({ share: shareRecord, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to share template', { error: errMsg })
+  }
+})
+
+/**
+ * Get template collaborators
+ */
+app.get(`${API_BASE_PATH}/templates/:id/collaborators`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    // In production, this would query the database for collaborators
+    const collaborators = [
+      {
+        userId: 'user_1',
+        name: 'Alice Johnson',
+        email: 'alice@example.com',
+        permission: 'edit',
+        joinedAt: '2026-01-15T10:30:00Z',
+        lastActive: '2026-01-20T14:22:00Z'
+      },
+      {
+        userId: 'user_2',
+        name: 'Bob Smith',
+        email: 'bob@example.com',
+        permission: 'view',
+        joinedAt: '2026-01-16T09:15:00Z',
+        lastActive: '2026-01-19T16:30:00Z'
+      }
+    ]
+
+    addRateLimitHeaders(res)
+    res.json({ collaborators, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get collaborators', { error: errMsg })
+  }
+})
+
+/**
+ * Update collaborator permission
+ */
+app.patch(`${API_BASE_PATH}/templates/:id/collaborators/:userId`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    const userId = req.params.userId
+    const body = req.body as {
+      permission: 'view' | 'edit' | 'admin';
+    }
+
+    if (!templateId || !userId) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID and User ID are required'
+      })
+      return
+    }
+
+    if (!body.permission || !['view', 'edit', 'admin'].includes(body.permission)) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'permission',
+        message: 'Permission must be view, edit, or admin'
+      })
+      return
+    }
+
+    // In production, this would update the database
+    const updatedCollaborator = {
+      userId,
+      permission: body.permission,
+      updatedAt: new Date().toISOString()
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ collaborator: updatedCollaborator, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to update collaborator', { error: errMsg })
+  }
+})
+
+/**
+ * Remove collaborator
+ */
+app.delete(`${API_BASE_PATH}/templates/:id/collaborators/:userId`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    const userId = req.params.userId
+
+    if (!templateId || !userId) {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID and User ID are required'
+      })
+      return
+    }
+
+    // In production, this would delete from database
+    addRateLimitHeaders(res)
+    res.json({ message: 'Collaborator removed', requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to remove collaborator', { error: errMsg })
+  }
+})
+
+/**
+ * Get template performance metrics
+ */
+app.get(`${API_BASE_PATH}/templates/:id/metrics`, authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const templateId = req.params.id
+    if (!templateId || templateId === '') {
+      sendError(res, 400, ERROR_TYPES.VALIDATION, 'Bad Request', {
+        field: 'id',
+        message: 'Template ID is required'
+      })
+      return
+    }
+
+    // In production, this would query analytics database
+    const metrics = {
+      templateId,
+      totalUses: 1250,
+      uniqueUsers: 342,
+      averageRating: 4.7,
+      averageDurationMs: 45000,
+      completionRate: 0.87,
+      modificationRate: 0.34,
+      shareCount: 23,
+      exportCount: 45,
+      byCategory: {
+        Creative: { uses: 450, rating: 4.8 },
+        Technical: { uses: 380, rating: 4.9 },
+        Business: { uses: 220, rating: 4.6 },
+        Educational: { uses: 150, rating: 4.7 },
+        Productivity: { uses: 50, rating: 4.5 }
+      },
+      recentActivity: [
+        { date: '2026-01-20', uses: 45, avgRating: 4.8 },
+        { date: '2026-01-19', uses: 52, avgRating: 4.7 },
+        { date: '2026-01-18', uses: 38, avgRating: 4.9 },
+        { date: '2026-01-17', uses: 41, avgRating: 4.6 },
+        { date: '2026-01-16', uses: 49, avgRating: 4.8 }
+      ],
+      topReferrers: [
+        { source: 'direct', count: 580 },
+        { source: 'shared_link', count: 320 },
+        { source: 'template_library', count: 210 },
+        { source: 'search', count: 140 }
+      ]
+    }
+
+    addRateLimitHeaders(res)
+    res.json({ metrics, requestId: (req as any).id })
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error)
+    sendError(res, 500, ERROR_TYPES.INTERNAL, 'Failed to get template metrics', { error: errMsg })
+  }
 })
 
 // ============================================================================
