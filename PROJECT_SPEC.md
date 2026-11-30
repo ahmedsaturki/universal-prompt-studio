@@ -323,7 +323,8 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 | Phase 9.1 | Dark Mode & Visual Themes | ✅ مكتمل |
 | Phase 9.2 | Keyboard Shortcuts | ✅ مكتمل |
 | Phase 9.3 | Quick Export Enhancements | ✅ مكتمل |
-| Phase 9.4-9.7 | Offline, Performance, Accessibility, Analytics | Planned |
+| Phase 9.4 | Offline Support (Service Worker + IndexedDB) | ✅ Done |
+| Phase 9.5-9.7 | Performance, Accessibility, Analytics | Planned |
 
 ### Phase 9: User Experience & Productivity (مقبلة)
 
@@ -350,10 +351,16 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - **Keyboard Shortcut:** Cmd/Ctrl+E for quick markdown export (via `useQuickExport` hook)
 - **Integration:** Added to header navigation alongside Export Dialog button
 
-#### 9.4 Offline Support (Service Worker)
+#### 9.4 Offline Support (Service Worker) — ✅ DONE
 - **Feature:** Basic offline caching of previously viewed content
-- **Storage:** IndexedDB for local IR persistence
-- **Fallback:** Graceful degradation when offline
+- **Storage:** IndexedDB for local IR persistence (`prompt-studio` DB, `prompts` store)
+- **Fallback:** Graceful degradation when offline (offline pre-checks block compile/refine/decompose with clear errors)
+- **Implementation:**
+  - `packages/web-app/public/service-worker.js` — pre-caches `/`, `/index.html`, `/favicon.ico`; runtime-caches hashed assets (warmed from cached `index.html` on activate); skips `/api` & `/compile`; `ignoreVary` on cache matches
+  - `useOfflineStatus` hook — single instance lifted to App; `wasOffline` persisted via `sessionStorage` so the Synced button survives offline reloads
+  - `OfflineIndicator` — props-driven (`isOnline`, `wasOffline`, `onSync`); renders Online/Offline/Working offline/Synced states
+  - `useOfflinePersistence<CompileResult>` — IndexedDB save/load on compile; mount-load of last persisted prompt
+- **Verification:** `tsc -b` clean; production `vite build` ok; 413/413 API tests; Playwright E2E `packages/web-app/tests/offline_e2e.py` — 10/10 checks passed (SW registered, indicator flips, offline shell reload, IndexedDB persistence across reload, Synced button appears/clears)
 
 #### 9.5 Performance Improvements
 - **Metric:** Reduce Time to Interactive (TTI) by 30%
