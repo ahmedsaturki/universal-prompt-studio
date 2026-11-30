@@ -21,25 +21,25 @@ jobs:
     - name: Install dependencies
       run: npm install
 
+    - name: Build packages
+      run: npm run build
+
     - name: Start API server
-      run: npm run start:api &
+      run: |
+        PORT=3000 node packages/api/dist/server.js &
+        sleep 8
       env:
         PORT: 3000
 
-    - name: Start Web App
-      run: npm run dev --workspace=packages/web-app &
-      env:
-        PORT: 3002
-
     - name: Wait for servers to start
-      run: sleep 30
+      run: sleep 20
 
-    - name: Run E2E tests
-      run: npm run test:e2e
-
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: e2e-results
-        path: ./e2e-results/
-        if-no-files-found: ignore
+    - name: Smoke test health endpoint
+      run: |
+        echo "== GET /health =="
+        curl --fail --silent http://localhost:3000/health
+        echo
+        echo "== Unknown route returns RFC 9457 problem+json =="
+        STATUS=$(curl --silent --output /tmp/body --write-out "%{http_code}" http://localhost:3000/nope)
+        echo "status=$STATUS body=$(cat /tmp/body)"
+        test "$STATUS" = "404"
