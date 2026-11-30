@@ -17,16 +17,15 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: 20
-        cache: 'npm'
 
     - name: Install dependencies
-      run: npm ci
+      run: npm install
 
     - name: Scan dependencies
       run: npm audit --audit-level=high
 
     - name: Check for secrets
-      uses: detect-secrets/detect-secrets-action@v1.1.0
+      uses: Yelp/detect-secrets/action@v1.0.0
       with:
         scan-regex: true
         scan-file-types: "json,yml,yaml,toml,env"
