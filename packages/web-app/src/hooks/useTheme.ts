@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useAnalytics } from '../analytics'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -88,14 +89,23 @@ export function useTheme(): ThemeContextValue {
     return () => mq.removeEventListener('change', onChange)
   }, [theme])
 
+  const analytics = useAnalytics()
+
   const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next)
+    if (analytics) {
+      analytics.track('theme_changed', { from: resolvedTheme, to: next })
+    }
   }, [])
 
   const toggleTheme = useCallback(() => {
     setThemeState((prev) => {
       const resolved = prev === 'system' ? getSystemTheme() : prev
-      return resolved === 'dark' ? 'light' : 'dark'
+      const next = resolved === 'dark' ? 'light' : 'dark'
+      if (analytics) {
+        analytics.track('theme_changed', { from: resolved, to: next })
+      }
+      return next
     })
   }, [])
 

@@ -2,7 +2,7 @@
  * Prompt Studio Web App - v0.1.8 (Phase 6 + Phase 9)
  *
  * React-based web application for prompt development and management.
- * Features: SSE streaming, real-time progress, rate limits, export, test bench, dark mode
+ * Features: SSE streaming, real-time progress, rate limits, export, test bench, dark mode, Template Library
  */
 
 import React from 'react'
@@ -22,9 +22,16 @@ import { useSSE } from './hooks/useSSE'
 import { UsageIndicator, TokenMeter } from './components/auth/UsageIndicator'
 import { ProgressBar } from './components/common/Progress'
 import { Button } from './components/common/Button'
+import { Badge, VerdictBadge } from './components/common/Badge'
 import { Menu } from './components/common/Menu'
 import { QuickExport, useQuickExport } from './components/export/QuickExport'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
+import TemplateLibrary from './components/templates/TemplateLibrary'
+import { getTemplateLibrary, getLibraryItems, exportTemplates, importTemplates, type Template, type LibraryItem, type ImportTemplateData } from './services/templateService'
+import { ImportExportDialog } from './components/templates/ImportExportDialog'
+
+// Phase 9: Analytics
+import { useAnalytics, initAnalytics } from './analytics'
 
 // Phase 9: Theme hook
 import { useTheme } from './hooks/useTheme'
@@ -50,6 +57,15 @@ export interface CaptureInput {
   mode: 'quick' | 'guided'
   language: string
   outputLanguage?: string
+}
+
+export interface PromptItem {
+  id: string
+  name: string
+  description: string
+  createdAt: string
+  tags: string[]
+  ir?: PromptIR
 }
 
 export interface CompileResult {
@@ -191,7 +207,7 @@ function apiHeaders(customHeaders: Record<string, string> = {}): Record<string, 
 
 const App: React.FC = () => {
   const [language, setLanguage] = React.useState<'en' | 'ar'>('en')
-  const [currentScreen, setCurrentScreen] = React.useState<'capture' | 'workspace' | 'test-bench' | 'refine' | 'decompose'>('capture')
+  const [currentScreen, setCurrentScreen] = React.useState<'capture' | 'workspace' | 'test-bench' | 'refine' | 'decompose' | 'library'>('capture')
   const [result, setResult] = React.useState<CompileResult | null>(null)
   const [rateLimit, setRateLimit] = React.useState<RateLimitStatus>({
     remaining: 100,
@@ -207,6 +223,36 @@ const App: React.FC = () => {
   const [refineResult, setRefineResult] = React.useState<RefineResponse | null>(null)
   const [decomposeResult, setDecomposeResult] = React.useState<{ steps: Array<{ description: string; target: string; order: number; assumptions: string[] }>; ir: unknown; traceId: string; requestId?: string } | null>(null)
   const [decomposeContent, setDecomposeContent] = React.useState('')
+
+  // Library state for prompts and templates
+  const [libraryItems, setLibraryItems] = React.useState<LibraryItem[]>([])
+  const [libraryLoading, setLibraryLoading] = React.useState(true)
+  const [libraryError, setLibraryError] = React.useState<string | null>(null)
+  const [showImportExportDialog, setShowImportExportDialog] = React.useState(false)
+
+  // Fetch library items on mount
+  React.useEffect(() => {
+    const fetchLibraryItems = async () => {
+      try {
+        const data = await getLibraryItems()
+        setLibraryItems(data.items)
+      } catch (e) {
+        setLibraryError(e instanceof Error ? e.message : 'Failed to load library items')
+      } finally {
+        setLibraryLoading(false)
+      }
+    }
+    fetchLibraryItems()
+  }, [])
+
+  // Phase 9.7: Initialize analytics client
+  React.useEffect(() => {
+    initAnalytics({
+      endpoint: '/v1/analytics/events',
+      batchSize: 10,
+      flushIntervalMs: 30_000
+    })
+  }, [])
 
   // Offline status for resetting wasOffline flag
   const { resetWasOffline } = useOfflineStatus()
@@ -277,7 +323,7 @@ const App: React.FC = () => {
     setRateLimit(limit)
   }
 
-  const handleNavigate = (screen: 'capture' | 'workspace' | 'test-bench' | 'refine' | 'decompose') => {
+  const handleNavigate = (screen: 'capture' | 'workspace' | 'test-bench' | 'refine' | 'decompose' | 'library') => {
     setCurrentScreen(screen)
   }
 
@@ -288,9 +334,17 @@ const App: React.FC = () => {
 
   const handleRefine = async () => {
     if (!refineFeedback.trim()) return
+    // Track refine started
+    const analytics = useAnalytics()
+    if (analytics) {
+      analytics.track('refine_started', { feedbackLength: refineFeedback.length })
+    }
     // Check if offline before attempting to refine
     if (!navigator.onLine) {
       setError('Cannot refine while offline. Please connect to the internet and try again.')
+      if (analytics) {
+        analytics.track('refine_failed', { error: 'offline', feedbackLength: refineFeedback.length })
+      }
       return
     }
     setLoading(true)
@@ -321,8 +375,16 @@ const App: React.FC = () => {
       }
       // Reset wasOffline flag on successful online operation
       resetWasOffline()
+      // Track refine completed
+      if (analytics) {
+        analytics.track('refine_completed', { success: true, feedbackLength: refineFeedback.length })
+      }
       setCurrentScreen('refine')
     } catch (e) {
+      // Track refine failed
+      if (analytics) {
+        analytics.track('refine_failed', { error: e instanceof Error ? e.message : 'Unknown error', feedbackLength: refineFeedback.length })
+      }
       setError(e instanceof Error ? e.message : 'Unknown error')
     } finally {
       setLoading(false)
@@ -339,9 +401,17 @@ const App: React.FC = () => {
 
   const handleDecompose = async () => {
     if (!decomposeContent.trim()) return
+    // Track decompose started
+    const analytics = useAnalytics()
+    if (analytics) {
+      analytics.track('decompose_started', { contentLength: decomposeContent.length })
+    }
     // Check if offline before attempting to decompose
     if (!navigator.onLine) {
       setError('Cannot decompose while offline. Please connect to the internet and try again.')
+      if (analytics) {
+        analytics.track('decompose_failed', { error: 'offline', contentLength: decomposeContent.length })
+      }
       return
     }
     setLoading(true)
@@ -362,7 +432,15 @@ const App: React.FC = () => {
       setDecomposeResult(data)
       // Reset wasOffline flag on successful online operation
       resetWasOffline()
+      // Track decompose completed
+      if (analytics) {
+        analytics.track('decompose_completed', { success: true, contentLength: decomposeContent.length })
+      }
     } catch (e) {
+      // Track decompose failed
+      if (analytics) {
+        analytics.track('decompose_failed', { error: e instanceof Error ? e.message : 'Unknown error', contentLength: decomposeContent.length })
+      }
       setError(e instanceof Error ? e.message : 'Unknown error')
     } finally {
       setLoading(false)
@@ -386,6 +464,55 @@ const App: React.FC = () => {
     const [sseLoading, setSseLoading] = React.useState(false)
     const [sseError, setSseError] = React.useState<string | null>(null)
     const [pipelineState, setPipelineState] = React.useState<any>(null)
+    const [importDialogOpen, setImportDialogOpen] = React.useState(false)
+    const [exportFormat, setExportFormat] = React.useState<'JSON' | 'CSV' | null>(null)
+
+    // Library state for prompts display
+    const [libraryItems, setLibraryItems] = React.useState<LibraryItem[]>([])
+    const [libraryLoading, setLibraryLoading] = React.useState(true)
+    const [libraryError, setLibraryError] = React.useState<string | null>(null)
+
+    // Fetch library items on mount
+    React.useEffect(() => {
+      const fetchLibraryItems = async () => {
+        try {
+          const data = await getLibraryItems()
+          setLibraryItems(data.items)
+        } catch (e) {
+          setLibraryError(e instanceof Error ? e.message : 'Failed to load library items')
+        } finally {
+          setLibraryLoading(false)
+        }
+      }
+      fetchLibraryItems()
+    }, [])
+
+    const handleExport = async (format: 'JSON' | 'CSV') => {
+      try {
+        const result = await exportTemplates({ format })
+        // Handle export result - could trigger download
+        console.log('Export result:', result)
+      } catch (e) {
+        console.error('Export failed:', e)
+      }
+    }
+
+    const handleImport = async (data: any) => {
+      try {
+        const importData: ImportTemplateData = {
+          format: typeof data === 'string' ? 'JSON' : 'JSON',
+          data
+        }
+        const result = await importTemplates(importData)
+        console.log('Import result:', result)
+        setImportDialogOpen(false)
+        // Refresh library items after import
+        const newData = await getLibraryItems()
+        setLibraryItems(newData.items)
+      } catch (e) {
+        console.error('Import failed:', e)
+      }
+    }
 
     const { startStream, stopStream, isStreaming, pipelineState: sseState, error: sseErr } = useSSE({
       autoConnect: false
@@ -396,9 +523,18 @@ const App: React.FC = () => {
     const handleSubmit = async () => {
       if (!content.trim()) return
 
+      // Track compile started
+      const analytics = useAnalytics()
+      if (analytics) {
+        analytics.track('compile_started', { contentLength: content.length, mode })
+      }
+
       // Check if offline before attempting to compile
       if (!isOnline) {
         setSseError('Cannot compile while offline. Please connect to the internet and try again.')
+        if (analytics) {
+          analytics.track('compile_failed', { error: 'offline', contentLength: content.length, mode })
+        }
         return
       }
 
@@ -415,9 +551,7 @@ const App: React.FC = () => {
         // Make the compile request
         const response = await fetch(`${API_BASE_URL}/compile`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
+          headers: apiHeaders(),
           body: JSON.stringify({
             content,
             mode,
@@ -440,8 +574,16 @@ const App: React.FC = () => {
         setResult(data)
         // Reset wasOffline flag on successful online operation
         resetWasOffline()
+        // Track compile completed
+        if (analytics) {
+          analytics.track('compile_completed', { success: true, contentLength: content.length, mode })
+        }
         setCurrentScreen('workspace')
       } catch (e) {
+        // Track compile failed
+        if (analytics) {
+          analytics.track('compile_failed', { error: e instanceof Error ? e.message : 'Unknown error', contentLength: content.length, mode })
+        }
         // Check if error is due to network failure
         if (!navigator.onLine) {
           setSseError('Network connection lost. Please check your internet and try again.')
@@ -569,66 +711,235 @@ const App: React.FC = () => {
           )
         )
       ),
+      // Main content area with sidebar and prompts list
       React.createElement(
         'main',
-        { id: 'main-content', className: 'flex-1 max-w-3xl mx-auto w-full p-4' },
+        { id: 'main-content', className: 'flex-1 flex flex-col md:flex-row pt-3 pb-24', dir: rtl ? 'rtl' : 'ltr' },
+        // Templates Sidebar
+        React.createElement(
+          'aside',
+          { className: 'w-full md:w-64 bg-card border-r border-border p-4 space-y-4 overflow-y-auto max-h-[70vh]', 'aria-label': 'Templates and actions' },
+          React.createElement(
+            'div',
+            { className: 'mb-3' },
+            React.createElement('h3', { className: 'text-lg font-semibold text-text mb-3' }, 'Templates')
+          ),
+          // New Prompt button
+          React.createElement(
+            'button',
+            {
+              onClick: () => setContent(''),
+              className: 'w-full flex items-center justify-center gap-2 px-3 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 transition-colors',
+              title: 'Create new prompt'
+            },
+            React.createElement('svg', { className: 'w-4 h-4', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24' },
+              React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 2, d: 'M12 4v16m8-8H4' })
+            ),
+            'New Prompt'
+          ),
+          React.createElement(
+            'button',
+            {
+              onClick: () => setImportDialogOpen(true),
+              className: 'w-full flex items-center justify-center gap-2 px-3 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 transition-colors',
+              title: 'Import templates'
+            },
+            React.createElement('svg', { className: 'w-4 h-4', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24' },
+              React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 2, d: 'M7 16a4 4 0 01-.8-2H3m4 8v-4a4 4 0 00-4-4H3m16 0v4m-3-4a4 4 0 004 4v1m4-5a4 4 0 014 4v1M5 11a4 4 0 118 0 4 4 0 01-8 4v-1a4 4 0 00-4-4z' })
+            ),
+            'Import'
+          ),
+          React.createElement(
+            'button',
+            {
+              onClick: () => handleExport('JSON'),
+              className: 'w-full flex items-center justify-center gap-2 px-3 py-2 bg-secondary-600 text-white rounded hover:bg-secondary-700 transition-colors',
+              title: 'Export templates as JSON'
+            },
+            React.createElement('svg', { className: 'w-4 h-4', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24' },
+              React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 2, d: 'M8 7V3m8 4v4m-5 8h.01M12 16v4m-2 0a2 2 0 102 0v6m-6 6a2 2 0 100-4h4a2 2 0 100 4h-4z' })
+            ),
+            'Export JSON'
+          ),
+          React.createElement(
+            'button',
+            {
+              onClick: () => handleExport('CSV'),
+              className: 'w-full flex items-center justify-center gap-2 px-3 py-2 bg-accent-600 text-white rounded hover:bg-accent-700 transition-colors',
+              title: 'Export templates as CSV'
+            },
+            React.createElement('svg', { className: 'w-4 h-4', fill: 'none', stroke: 'currentColor', viewBox: '0 0 24 24' },
+              React.createElement('path', { strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 2, d: 'M9 17h6m-2 0v-6m-2 0a2 2 0 102 0v6m-6 6a2 2 0 100-4h4a2 2 0 100 4h-4z' })
+            ),
+            'Export CSV'
+          )
+        ),
+        // Main Content Area
         React.createElement(
           'div',
-          { className: 'bg-card rounded-lg shadow-sm p-6' },
-          React.createElement('h2', { className: 'text-xl font-semibold mb-4 text-text' }, 'Create a Prompt'),
-
-          // SSE Progress overlay
-          isStreaming && pipelineState && React.createElement(
+          { className: 'flex-1 flex flex-col', 'aria-label': 'Main content' },
+          // Create a Prompt Section with QuickExport
+          React.createElement(
             'div',
-            { className: 'mb-6 p-4 bg-muted rounded-lg border border-border' },
+            { className: 'bg-card rounded-lg shadow-sm p-6 mb-4', 'aria-label': 'Create a Prompt section' },
             React.createElement(
               'div',
-              { className: 'flex items-center gap-3 mb-2' },
-              React.createElement('span', { className: 'text-primary-600 dark:text-primary-400' }, '⏳'),
-              React.createElement('span', { className: 'font-medium text-primary-600 dark:text-primary-400' }, 'Processing...')
+              { className: 'flex justify-between items-center mb-3' },
+              React.createElement('h2', { className: 'text-xl font-semibold text-text' }, 'Create a Prompt'),
+              React.createElement(Button, {
+                onClick: () => setCurrentScreen('library'),
+                variant: 'ghost',
+                size: 'sm',
+                className: 'text-sm'
+              }, 'View Library')
             ),
-            React.createElement(PipelineTimeline, {
-              stages: (pipelineState as any)?.pipelineState?.stages || [],
-              currentStage: (pipelineState as any)?.pipelineState?.currentStage
-            }),
+            // SSE Progress overlay
+            isStreaming && pipelineState && React.createElement(
+              'div',
+              { className: 'mb-6 p-4 bg-muted rounded-lg border border-border' },
+              React.createElement(
+                'div',
+                { className: 'flex items-center gap-3 mb-2' },
+                React.createElement('span', { className: 'text-primary-600 dark:text-primary-400' }, '⏳'),
+                React.createElement('span', { className: 'font-medium text-primary-600 dark:text-primary-400' }, 'Processing...')
+              ),
+              React.createElement(PipelineTimeline, {
+                stages: (pipelineState as any)?.pipelineState?.stages || [],
+                currentStage: (pipelineState as any)?.pipelineState?.currentStage
+              }),
+              React.createElement(
+                'div',
+                { className: 'mt-4' },
+                React.createElement(ProgressBar, {
+                  value: ((pipelineState as any)?.progress || 0) * 100,
+                  max: 100
+                })
+              )
+            ),
+            // Quick Export component
+            React.createElement(QuickExport, {
+              prompt: result?.prompt || '',
+              ir: result?.ir,
+              title: result?.title,
+              description: result?.description,
+              verdict: result?.verdict,
+              scores: result?.scores,
+              promptId: result?.ir?.id ?? 'prompt'
+            })
+          ),
+          // Prompts List Section
+          React.createElement(
+            'div',
+            { className: 'px-4 pb-24', 'aria-label': 'Library prompts section' },
             React.createElement(
               'div',
-              { className: 'mt-4' },
-              React.createElement(ProgressBar, {
-                value: ((pipelineState as any)?.progress || 0) * 100,
-                max: 100
-              })
+              { className: 'flex items-center justify-between mb-3' },
+              React.createElement('h3', { className: 'text-lg font-semibold text-text' }, 'Library Prompts'),
+              libraryLoading && React.createElement('span', { className: 'text-xs text-muted' }, 'Loading...')
+            ),
+            libraryError && React.createElement('div', { className: 'mb-3 p-2 bg-red-50 dark:bg-red-900 text-red-700 dark:text-red-200 rounded text-sm' }, libraryError),
+            libraryItems.length === 0 && !libraryLoading && React.createElement(
+              'div',
+              { className: 'text-center py-8 text-muted' },
+              React.createElement('p', { className: 'mb-2' }, 'No prompts available'),
+              React.createElement(Button, {
+                onClick: () => setCurrentScreen('library'),
+                className: 'mt-2'
+              }, 'View Full Library')
+            ),
+            libraryItems.length > 0 && React.createElement(
+              'div',
+              { className: 'grid gap-2 sm:grid-cols-2 lg:grid-cols-1' },
+              libraryItems.slice(0, 10).map((item: LibraryItem) =>
+                React.createElement(
+                  'div',
+                  { key: item.id, className: 'bg-subtle rounded-lg p-3 hover:bg-card hover:shadow transition-shadow' },
+                  React.createElement(
+                    'div',
+                    { className: 'flex justify-between items-start mb-2' },
+                    React.createElement('h4', { className: 'font-medium text-sm text-text' }, item.name),
+                    item.rating && React.createElement(Badge, { variant: 'secondary' }, `${item.rating}`)
+                  ),
+                  item.description && React.createElement(
+                    'p',
+                    { className: 'text-xs text-muted mb-2 line-clamp-2' },
+                    item.description
+                  ),
+                  item.tags && Object.keys(item.tags).length > 0 && React.createElement(
+                    'div',
+                    { className: 'flex flex-wrap gap-1' },
+                    Object.entries(item.tags).map(([key, value]) => {
+                      const tagValue = typeof value === 'string' ? value : value.join(', ')
+                      return React.createElement(
+                        'span',
+                        { key: key, className: 'text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded' },
+                        tagValue
+                      )
+                    })
+                  )
+                )
+              )
+            ),
+            libraryItems.length >= 10 && React.createElement(
+              'div',
+              { className: 'mt-3 text-center' },
+              React.createElement(
+                Button,
+                {
+                  onClick: () => setCurrentScreen('library'),
+                  variant: 'ghost',
+                  size: 'sm'
+                },
+                'View More Prompts'
+              )
             )
           )
         ),
+        // Offline indicator
+        React.createElement(OfflineIndicator, { isOnline, wasOffline, onSync: resetWasOffline }),
+        // Help button
+        React.createElement(
+          'button',
+          {
+            className: 'btn-help p-2 rounded-md hover:bg-subtle/80 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+            onClick: () => alert('Keyboard Shortcuts:\n• Cmd/Ctrl+K — Focus search/input\n• Cmd/Ctrl+S — Save prompt\n• Cmd/Ctrl+C — Copy\n• Cmd/Ctrl+V — Paste\n• Cmd/Ctrl+/ — Open help\n• Cmd/Ctrl+Shift+D — Decompose prompt\n• Cmd/Ctrl+Shift+R — Refine prompt\n• Cmd/Ctrl+E — Quick export (markdown)'),
+            'aria-label': 'Open help and shortcuts',
+            title: 'Help and shortcuts (Cmd/Ctrl+/)'
+          },
+          React.createElement('svg', {
+            className: 'w-5 h-5',
+            fill: 'none',
+            stroke: 'currentColor',
+            viewBox: '0 0 24 24',
+            'aria-hidden': 'true'
+          },
+            React.createElement('circle', { cx: 12, cy: 12, r: 10 }),
+            React.createElement('path', { d: 'M12 16v-4M12 8h.01' })
+          )
+        ),
+        // Import/Export Dialog
+        React.createElement(ImportExportDialog, {
+          isOpen: importDialogOpen,
+          onClose: () => setImportDialogOpen(false),
+          onImport: handleImport,
+          onExport: handleExport
+        }),
+        // Bottom Action Bar
         React.createElement(
           'div',
-          { className: 'fixed bottom-0 w-full bg-card border-t border-border shadow-lg p-4' },
+          { className: 'fixed bottom-0 left-0 right-0 bg-card border-t border-border shadow-lg p-4', 'aria-label': 'Prompt actions' },
           React.createElement(
             'div',
             { className: 'max-w-3xl mx-auto flex gap-2 justify-end' },
-            React.createElement(
-              'div',
-              { className: 'flex gap-2' },
-              React.createElement(
-                'button',
-                {
-                  onClick: () => setShowExportDialog(true),
-                  disabled: loading || !result,
-                  className: 'px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                },
-                'Export'
-              ),
-              result && React.createElement(
-                'button',
-                {
-                  onClick: () => setCurrentScreen('refine'),
-                  disabled: loading,
-                  className: 'px-4 py-2 bg-secondary-600 text-white rounded hover:bg-secondary-700 disabled:opacity-50 disabled:cursor-not-allowed',
-                  title: 'Refine prompt with feedback'
-                },
-                'Refine'
-              )
+            result && React.createElement(
+              'button',
+              {
+                onClick: () => setCurrentScreen('refine'),
+                disabled: loading,
+                className: 'px-4 py-2 bg-secondary-600 text-white rounded hover:bg-secondary-700 disabled:opacity-50 disabled:cursor-not-allowed',
+                title: 'Refine prompt with feedback'
+              },
+              'Refine'
             )
           )
         )
@@ -644,11 +955,115 @@ const App: React.FC = () => {
     setError: (v: string | null) => void
     onBack: () => void
   }> = ({ result, error, loading, setLoading, setError, onBack }) => {
+    if (!result?.ir) {
+      return React.createElement(
+        'div',
+        { className: 'p-4', dir: language === 'ar' ? 'rtl' : 'ltr' },
+        React.createElement('h2', { className: 'text-xl font-semibold text-text mb-4' }, 'Workspace'),
+        React.createElement('p', { className: 'text-muted' }, 'No prompt compiled yet. Return to the Capture screen to create one.'),
+        React.createElement(
+          'button',
+          {
+            onClick: () => setCurrentScreen('capture'),
+            className: 'mt-4 px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700'
+          },
+          'Back to Capture'
+        )
+      )
+    }
+
     return React.createElement(
       'div',
-      { className: 'p-4' },
-      React.createElement('h2', { className: 'text-xl font-semibold text-text' }, 'Workspace'),
-      error && React.createElement('div', { className: 'text-red-600' }, error)
+      { className: 'p-4', dir: language === 'ar' ? 'rtl' : 'ltr' },
+      React.createElement('header', { className: 'flex justify-between items-center mb-6' },
+        React.createElement('h1', { className: 'text-2xl font-bold text-text' }, result.title || 'Compiled Prompt'),
+        React.createElement('button', {
+          onClick: onBack,
+          className: 'px-3 py-1 text-sm bg-subtle hover:bg-muted rounded'
+        }, 'Back')
+      ),
+      error && React.createElement('div', { className: 'mb-4 p-3 bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200 rounded' }, error),
+
+      // Description
+      React.createElement('div', { className: 'mb-6' },
+        React.createElement('h3', { className: 'text-lg font-medium text-text mb-2' }, 'Description'),
+        React.createElement('p', { className: 'text-muted' }, result.description || 'No description available.')
+      ),
+
+      // Verdict badge
+      result.verdict && React.createElement(
+        'div',
+        { className: 'mb-6 flex justify-center' },
+        React.createElement(VerdictBadge, { verdict: result.verdict })
+      ),
+
+      // Generated Prompt
+      React.createElement('div', { className: 'mb-6' },
+        React.createElement('h3', { className: 'text-lg font-medium text-text mb-2' }, 'Generated Prompt'),
+        React.createElement(
+          'div',
+          { className: 'bg-card p-4 rounded-lg border border-border' },
+          React.createElement('pre', { className: 'whitespace-pre-wrap text-sm text-text font-mono' }, result.prompt)
+        )
+      ),
+
+      // Intent Structure
+      React.createElement('div', { className: 'mb-6' },
+        React.createElement('h3', { className: 'text-lg font-medium text-text mb-3' }, 'Intent Structure'),
+        React.createElement(
+          'div',
+          { className: 'bg-card p-4 rounded-lg border border-border' },
+          React.createElement('pre', { className: 'text-xs text-muted overflow-x-auto' }, JSON.stringify(result.ir, null, 2))
+        )
+      ),
+
+      // Scores (if available)
+      result.scores && React.createElement(
+        'div',
+        { className: 'mb-6' },
+        React.createElement('h3', { className: 'text-lg font-medium text-text mb-3' }, 'Scores'),
+        React.createElement(
+          'div',
+          { className: 'grid grid-cols-2 md:grid-cols-4 gap-4' },
+          Object.entries(result.scores).map(([key, value]) =>
+            React.createElement('div', { key, className: 'bg-subtle p-3 rounded' },
+              React.createElement('dt', { className: 'text-xs text-muted' }, key),
+              React.createElement('dd', { className: 'text-sm font-medium text-text' }, value.toFixed(2))
+            )
+          )
+        )
+      ),
+
+      // Actions
+      React.createElement('div', { className: 'flex gap-3 mt-6' },
+        React.createElement(
+          'button',
+          {
+            onClick: () => setCurrentScreen('refine'),
+            disabled: loading,
+            className: 'px-4 py-2 bg-secondary-600 text-white rounded hover:bg-secondary-700 disabled:opacity-50'
+          },
+          'Refine'
+        ),
+        React.createElement(
+          'button',
+          {
+            onClick: () => setCurrentScreen('decompose'),
+            disabled: loading,
+            className: 'px-4 py-2 bg-accent-600 text-white rounded hover:bg-accent-700 disabled:opacity-50'
+          },
+          'Decompose'
+        ),
+        React.createElement(
+          'button',
+          {
+            onClick: () => setShowExportDialog(true),
+            disabled: loading,
+            className: 'px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50'
+          },
+          'Export'
+        )
+      )
     )
   }
 
@@ -745,6 +1160,14 @@ const App: React.FC = () => {
     )
   }
 
+  const LibraryScreen: React.FC = () => {
+    return React.createElement(
+      'div',
+      { className: 'min-h-screen bg-subtle p-4', dir: language === 'ar' ? 'rtl' : 'ltr' },
+      React.createElement(TemplateLibrary)
+    )
+  }
+
   return React.createElement(
     AppProvider,
     {
@@ -784,6 +1207,7 @@ const App: React.FC = () => {
         }),
         currentScreen === 'refine' && React.createElement(RefineScreen),
         currentScreen === 'decompose' && React.createElement(DecomposeScreen),
+        currentScreen === 'library' && React.createElement(LibraryScreen),
         React.createElement(ExportDialog, {
           isOpen: showExportDialog,
           onClose: () => setShowExportDialog(false),

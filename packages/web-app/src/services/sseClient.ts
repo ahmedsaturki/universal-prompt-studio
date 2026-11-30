@@ -37,7 +37,7 @@ class SSEClient {
   private eventSource: EventSource | null = null
   private config: SSEClientConfig
   private reconnectAttempts: number = 0
-  private reconnectTimeout: NodeJS.Timeout | null = null
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null
   private isPaused: boolean = false
 
   constructor(config: SSEClientConfig) {

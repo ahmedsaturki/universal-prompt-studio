@@ -20,7 +20,7 @@ export const RateLimitBanner: React.FC<RateLimitBannerProps> = ({
   showDetails = true
 }) => {
   const [countdown, setCountdown] = React.useState<number>(0)
-  const countdownInterval = React.useRef<NodeJS.Timeout | null>(null)
+  const countdownInterval = React.useRef<ReturnType<typeof setInterval> | null>(null)
 
   React.useEffect(() => {
     if (!status?.resetAt) {
