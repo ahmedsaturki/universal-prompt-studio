@@ -16,7 +16,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: 20
+        node-version: 24
 
     - name: Install dependencies
       run: npm install
@@ -25,12 +25,13 @@ jobs:
       run: npm audit --audit-level=high
 
     - name: Check for secrets
-      uses: Yelp/detect-secrets/action@v1.0.0
-      with:
-        scan-regex: true
-        scan-file-types: "json,yml,yaml,toml,env"
+      uses: gitleaks/gitleaks-action@v2.3.6
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
     - name: Run Snyk
+      if: ${{ secrets.SNYK_TOKEN != '' }}
       uses: snyk/actions/node@master
       with:
         args: test
