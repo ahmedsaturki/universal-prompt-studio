@@ -1,0 +1,39 @@
+name: Security
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Scan dependencies
+      run: npm audit --audit-level=high
+
+    - name: Check for secrets
+      uses: detect-secrets/detect-secrets-action@v1.1.0
+      with:
+        scan-regex: true
+        scan-file-types: "json,yml,yaml,toml,env"
+
+    - name: Run Snyk
+      uses: snyk/actions/node@master
+      with:
+        args: test
+      env:
+        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
