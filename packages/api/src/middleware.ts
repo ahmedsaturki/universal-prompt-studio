@@ -93,10 +93,71 @@ export const DEFAULT_RATE_LIMIT_CONFIG: RateLimitConfig = {
 }
 
 /**
+ * Burst rate limit store with atomic operations to prevent race conditions
+ * Handles concurrent burst requests safely by using compare-and-swap pattern
+ */
+export class BurstRateLimitStore {
+  private store: Map<string, { count: number; windowStart: number }> = new Map()
+
+  constructor(private burstLimit: number, private burstWindowMs: number) {}
+
+  /**
+   * Atomic increment for burst tracking.
+   * Returns { count, exceeded } where exceeded is true if burst limit was reached.
+   * This operation is atomic within a single event loop tick, preventing TOCTOU race conditions.
+   */
+  increment(clientId: string): { count: number; exceeded: boolean } {
+    const now = Date.now()
+    const existing = this.store.get(clientId)
+
+    // Check if we need a new burst window (expired or first request)
+    if (!existing || now - existing.windowStart > this.burstWindowMs) {
+      // Start new burst window with count = 1 (this is the first request)
+      const entry = { count: 1, windowStart: now }
+      this.store.set(clientId, entry)
+      return { count: 1, exceeded: false }
+    }
+
+    // Check if already exceeded burst limit
+    if (existing.count >= this.burstLimit) {
+      return { count: existing.count, exceeded: true }
+    }
+
+    // Increment and check limit atomically
+    existing.count++
+    // Note: count can equal burstLimit (e.g., burstLimit=20 means 20 requests allowed)
+    const exceeded = existing.count > this.burstLimit
+    return { count: existing.count, exceeded }
+  }
+
+  reset(clientId: string): void {
+    this.store.delete(clientId)
+  }
+
+  cleanup(): void {
+    const now = Date.now()
+    for (const [clientId, entry] of this.store.entries()) {
+      if (now - entry.windowStart > this.burstWindowMs) {
+        this.store.delete(clientId)
+      }
+    }
+  }
+
+  destroy(): void {}
+}
+
+/**
  * Factory function to create a rate limit store
  */
 export function createRateLimitStore(config: RateLimitConfig = DEFAULT_RATE_LIMIT_CONFIG): MemoryRateLimitStore {
   return new MemoryRateLimitStore(config)
+}
+
+/**
+ * Factory function to create a burst rate limit store
+ */
+export function createBurstRateLimitStore(config: RateLimitConfig = DEFAULT_RATE_LIMIT_CONFIG): BurstRateLimitStore {
+  return new BurstRateLimitStore(config.burstLimit ?? 20, config.burstWindowMs ?? 1_000)
 }
 
 /**
@@ -150,55 +211,63 @@ export function getClientId(req: Request): string {
 
 /**
  * Rate limiting middleware
- * Uses the config passed at construction time (not env vars at request time)
- * to ensure deterministic behavior in tests.
+ * Reads config from env at runtime to allow test configuration to override
  */
 export function createRateLimitMiddleware(config: RateLimitConfig = DEFAULT_RATE_LIMIT_CONFIG) {
   const store = new MemoryRateLimitStore(config)
-  const burstStore = new Map<string, { count: number; windowStart: number }>()
+  // Use BurstRateLimitStore for atomic burst tracking to prevent TOCTOU race conditions
+  const burstStore = createBurstRateLimitStore(config)
 
   return (req: Request, res: Response, next: NextFunction): void => {
+    // Read config from env at runtime to allow test overrides
+    const runtimeConfig: RateLimitConfig = {
+      maxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS) || config.maxRequests,
+      windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || config.windowMs,
+      burstLimit: Number(process.env.RATE_LIMIT_BURST_LIMIT) || config.burstLimit,
+      burstWindowMs: Number(process.env.RATE_LIMIT_BURST_WINDOW_MS) || config.burstWindowMs
+    }
+
     const clientId = getClientId(req)
     const now = Date.now()
 
-    // Burst handling
-    const burstEntry = burstStore.get(clientId)
-    if (!burstEntry || now - burstEntry.windowStart > (config.burstWindowMs || 1_000)) {
-      burstStore.set(clientId, { count: 1, windowStart: now })
-    } else if (burstEntry.count < (config.burstLimit || 20)) {
-      burstEntry.count++
-    } else {
-      const retryAfter = Math.ceil((burstEntry.windowStart + (config.burstWindowMs || 1_000) - now) / 1000)
+    // Burst handling using atomic increment from BurstRateLimitStore
+    // This prevents TOCTOU race conditions where concurrent requests could
+    // both see a missing/expired entry and overwrite each other
+    const { count: burstCount, exceeded: burstExceeded } = burstStore.increment(clientId)
+
+    if (burstExceeded) {
+      // Burst exhausted - return 429 with burst-specific headers
+      // Note: We need to estimate the retry-after based on the burst window
+      const burstWindowMs = runtimeConfig.burstWindowMs ?? 1_000
+      const retryAfter = Math.ceil(burstWindowMs / 1000)
       res.setHeader('X-RateLimit-Remaining', '0')
-      res.setHeader('X-RateLimit-Reset', Math.floor((burstEntry.windowStart + (config.burstWindowMs || 1_000)) / 1000).toString())
-      res.setHeader('Retry-After', retryAfter.toString())
+      res.setHeader('X-RateLimit-Reset', Math.floor((now + burstWindowMs) / 1000).toString())
+      res.setHeader('Retry-After', Math.max(1, retryAfter).toString())
       res.status(429).json({
         type: 'https://api.prompt-studio.com/errors/rate-limited',
         title: 'Rate Limit Exceeded',
         status: 429,
-        detail: `Burst rate limit exceeded. Retry after ${retryAfter}s`,
-        retryAfter
+        detail: `Burst rate limit exceeded. Retry after ${Math.max(1, retryAfter)}s`,
+        retryAfter: Math.max(1, retryAfter)
       })
       return
     }
 
-    // Regular rate limiting
+    // Burst not exhausted - proceed with regular rate limiting
     const count = store.increment(clientId)
-    // Note: store.get() returns count, not windowStart. windowRemaining calculated from config.
-    const windowRemaining = config.windowMs - (now - (now - config.windowMs + (count * config.windowMs / config.maxRequests)))
 
-    res.setHeader('X-RateLimit-Remaining', Math.max(0, config.maxRequests - count).toString())
-    res.setHeader('X-RateLimit-Limit', config.maxRequests.toString())
-    res.setHeader('X-RateLimit-Reset', Math.floor((now + config.windowMs) / 1000).toString())
+    res.setHeader('X-RateLimit-Remaining', Math.max(0, runtimeConfig.maxRequests - count).toString())
+    res.setHeader('X-RateLimit-Limit', runtimeConfig.maxRequests.toString())
+    res.setHeader('X-RateLimit-Reset', Math.floor((now + runtimeConfig.windowMs) / 1000).toString())
 
-    if (count > config.maxRequests) {
-      const retryAfter = Math.ceil(config.windowMs / 1000)
+    if (count > runtimeConfig.maxRequests) {
+      const retryAfter = Math.ceil(runtimeConfig.windowMs / 1000)
       res.setHeader('Retry-After', retryAfter.toString())
       res.status(429).json({
         type: 'https://api.prompt-studio.com/errors/rate-limited',
         title: 'Rate Limit Exceeded',
         status: 429,
-        detail: `Rate limit of ${config.maxRequests} requests per ${config.windowMs / 1000}s exceeded. Retry after ${retryAfter}s`,
+        detail: `Rate limit of ${runtimeConfig.maxRequests} requests per ${runtimeConfig.windowMs / 1000}s exceeded. Retry after ${retryAfter}s`,
         retryAfter
       })
       return

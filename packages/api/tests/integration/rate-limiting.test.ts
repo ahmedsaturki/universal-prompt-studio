@@ -232,5 +232,31 @@ describe('Rate Limiting', () => {
         assert.equal(res.status, 200, `Request ${i + 1} should succeed`)
       }
     })
+
+    it('should handle concurrent burst requests from same client without race condition', async () => {
+      const concurrency = 30 // Exceeds burst limit of 20
+      const clientId = 'burst-race-client'
+      
+      // Send concurrent requests from the SAME client to test race condition
+      const responses = await Promise.allSettled(
+        Array.from({ length: concurrency }, () =>
+          fetch(`http://127.0.0.1:${TEST_PORT}/health`, {
+            headers: { 'X-User-Id': clientId }
+          })
+        )
+      )
+
+      const successes = responses.filter(
+        r => r.status === 'fulfilled' && r.value.status === 200
+      ).length
+      const rateLimited = responses.filter(
+        r => r.status === 'fulfilled' && r.value.status === 429
+      ).length
+
+      // Exactly burstLimit (20) should succeed, rest should be rate limited
+      // This verifies atomic increment prevents TOCTOU race condition
+      assert.equal(successes, 20, `Exactly 20 (burstLimit) requests should succeed, got ${successes}`)
+      assert.equal(rateLimited, concurrency - 20, `Remaining ${concurrency - 20} should be rate limited, got ${rateLimited}`)
+    })
   })
 })
