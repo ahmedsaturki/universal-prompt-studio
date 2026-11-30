@@ -85,7 +85,9 @@ with sync_playwright() as p:
 
     # 6. Back online -> Synced button appears (wasOffline flag)
     context.set_offline(False)
-    page.wait_for_timeout(500)
+    # Playwright's set_offline doesn't fire native 'online' event, dispatch manually
+    page.evaluate("""window.dispatchEvent(new Event('online'))""")
+    page.wait_for_timeout(1000)
     body_text = page.locator('body').inner_text()
     check('Synced button appears after reconnect', 'Synced' in body_text)
     if 'Synced' in body_text:

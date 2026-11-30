@@ -6,7 +6,7 @@
  * copies it to the dist root on build. Must remain plain JavaScript.
  */
 
-const CACHE_NAME = 'prompt-studio-v1'
+const CACHE_NAME = 'prompt-studio-v2'
 // Only pre-cache URLs guaranteed to exist. Hashed Vite assets are cached at
 // runtime by the fetch handler instead (their names change every build).
 const ASSETS_TO_CACHE = ['/', '/index.html', '/favicon.ico']

@@ -8,6 +8,8 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 
+import './styles/index.css'
+
 import type { RateLimitStatus } from './types/index'
 import type { TestBench } from './types/testBench'
 import type { PromptIR } from '@prompt-studio/core'
@@ -18,13 +20,12 @@ import type { PromptIR } from '@prompt-studio/core'
 
 import { useSSE } from './hooks/useSSE'
 import { UsageIndicator, TokenMeter } from './components/auth/UsageIndicator'
-import { PipelineTimeline } from './components/pipeline/PipelineTimeline'
 import { ProgressBar } from './components/common/Progress'
-import { ExportDialog } from './components/export/ExportDialog'
-import { TestBenchDashboard } from './components/test-bench/TestBenchDashboard'
 import { Button } from './components/common/Button'
 import { Menu } from './components/common/Menu'
 import { QuickExport, useQuickExport } from './components/export/QuickExport'
+import { ErrorBoundary } from './components/common/ErrorBoundary'
+
 // Phase 9: Theme hook
 import { useTheme } from './hooks/useTheme'
 // Phase 9: Productivity Shortcuts
@@ -132,13 +133,22 @@ export { Modal } from './components/common/Modal'
 export { Badge, VerdictBadge } from './components/common/Badge'
 export { ProgressBar, StepIndicator } from './components/common/Progress'
 
-export { PipelineTimeline } from './components/pipeline/PipelineTimeline'
+// Phase 9.5: PipelineTimeline is lazy-loaded (non-critical for initial render)
+const PipelineTimeline = React.lazy(() =>
+  import('./components/pipeline/PipelineTimeline').then((m) => ({ default: m.PipelineTimeline }))
+)
+
+export { PipelineTimeline }
 
 export { RateLimitBanner, type RateLimitBannerProps } from './components/auth/RateLimitBanner'
 export { UsageIndicator, TokenMeter } from './components/auth/UsageIndicator'
 
-export { TestBenchDashboard } from './components/test-bench/TestBenchDashboard'
-export { ExportDialog } from './components/export/ExportDialog'
+export const TestBenchDashboard = React.lazy(() =>
+  import('./components/test-bench/TestBenchDashboard')
+)
+export const ExportDialog = React.lazy(() =>
+  import('./components/export/ExportDialog')
+)
 
 // Phase 9: Theme export
 export { useTheme, type ThemeContextValue } from './hooks/useTheme'
@@ -737,8 +747,20 @@ const App: React.FC = () => {
       rateLimit,
       rtl: language === 'ar',
       children: React.createElement(
-        React.Fragment,
+        ErrorBoundary,
         null,
+        React.createElement(
+          React.Suspense,
+          {
+            fallback: React.createElement(
+              'div',
+              { className: 'p-4 text-gray-500', role: 'status', 'aria-live': 'polite' },
+              'Loading...'
+            )
+          },
+          React.createElement(
+            React.Fragment,
+            null,
         currentScreen === 'capture' && React.createElement(CaptureScreenWithSSE),
         currentScreen === 'workspace' && React.createElement(WorkspaceScreen, {
           result,
@@ -766,6 +788,8 @@ const App: React.FC = () => {
           description: result?.description,
           verdict: result?.verdict
         })
+        )
+      )
       )
     }
   )
