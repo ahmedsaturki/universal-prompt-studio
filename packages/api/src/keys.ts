@@ -95,6 +95,21 @@ export function generateApiKey(
   };
 }
 
+// -- Local development key --
+
+/**
+ * A literal key accepted only when the server registered one. The API
+ * bootstrap registers it outside production so the bundled web app works
+ * locally without a manual key exchange. Production never sets it.
+ */
+let devKeyLiteral: string | null = null;
+
+export function registerDevKey(rawKey: string): void {
+  if (rawKey && rawKey.startsWith("sk_")) {
+    devKeyLiteral = rawKey;
+  }
+}
+
 // -- Key Validation --
 
 /**
@@ -105,6 +120,16 @@ export function generateApiKey(
  * The ID is the first 32 hex chars after sk_ prefix
  */
 export async function validateApiKey(key: string): Promise<ApiKey | null> {
+  if (devKeyLiteral && key === devKeyLiteral) {
+    return {
+      id: "local_dev",
+      keyHash: "",
+      scopes: ["read", "write", "admin"],
+      isActive: true,
+      createdAt: new Date(0).toISOString(),
+    };
+  }
+
   // Strip prefix if present, default to 48 hex chars total
   const cleanKey = key.startsWith("sk_") ? key.slice(3) : key;
 

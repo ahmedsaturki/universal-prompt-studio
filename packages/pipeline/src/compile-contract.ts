@@ -101,6 +101,12 @@ export interface RefineStageResult {
   durationMs: number;
 }
 
+export interface AnswerIRResult {
+  ir: PromptIR;
+  lint: PromptLintResult;
+  questions: BlockingQuestion[];
+}
+
 export interface RefineIRResult {
   ir: PromptIR;
   results: RefineStageResult[];
@@ -462,6 +468,35 @@ export async function refineIR(
     ],
     scoreBefore,
     scoreAfter: lintPrompt(revised.ir).score,
+  };
+}
+
+/**
+ * Apply answers to an IR that a client already holds and recompile it
+ * (used by POST /v1/answers).
+ */
+export async function answerIR(
+  rawIR: PromptIR,
+  answers: Record<string, string>,
+): Promise<AnswerIRResult> {
+  const ir = normalizeIR(rawIR);
+  const answered = applyAnswers(ir, answers);
+  const context = makeContext(
+    answered.sourceHash || "input",
+    answered.outputLanguage || "en",
+    answered.outputLanguage || "en",
+    "guided",
+  );
+  const compiled = await compileStage.run(
+    { ir: answered, traceId: context.traceId, input: answered.sourceHash },
+    context,
+  );
+  const rendered = compiled.ir.rendered || "";
+
+  return {
+    ir: compiled.ir,
+    lint: lintPrompt(rendered),
+    questions: questionsFromIR(compiled.ir),
   };
 }
 

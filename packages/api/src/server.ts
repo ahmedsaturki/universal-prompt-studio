@@ -13,6 +13,7 @@ import {
   initializePipeline,
   createPipelineContext,
   refineIR,
+  answerIR,
 } from "@prompt-studio/pipeline";
 import { PipelineRunner } from "@prompt-studio/pipeline";
 import type { PipelineConfig } from "@prompt-studio/pipeline";
@@ -24,7 +25,13 @@ import type {
   Gap,
   Contradiction,
 } from "@prompt-studio/core";
-import { exportPrompt, lintPrompt } from "@prompt-studio/core";
+import {
+  exportPrompt,
+  lintPrompt,
+  emitHarnessArtifact,
+  HARNESS_FORMATS,
+  type HarnessFormat,
+} from "@prompt-studio/core";
 import { VersionControlService } from "./version-control.js";
 
 const SUPPORTED_LANGUAGES = [
@@ -106,8 +113,20 @@ import {
   deleteWebhookHandler,
   getWebhookDeliveriesHandler,
 } from "./webhooks/index.js";
-import { generateApiKey, keyRepository, hasScopeFromArray } from "./keys.js";
+import {
+  generateApiKey,
+  keyRepository,
+  hasScopeFromArray,
+  registerDevKey,
+} from "./keys.js";
 import { analyticsMiddleware, createAnalyticsEndpoints } from "./analytics.js";
+import {
+  createAgentInboxHandler,
+  sendAgentMailHandler,
+  listAgentMailMessagesHandler,
+  listAgentMailRepliesHandler,
+  agentMailWebhookHandler,
+} from "./agentmail/index.js";
 
 // ============================================================================
 // Webhook Manager Instance
@@ -150,6 +169,15 @@ const app: Application = express();
 const PORT = process.env.PORT || 3000;
 
 // Create auth middleware instance
+// Local development: register a stable key so the bundled web app can call the
+// API without a manual key exchange. Never active in production.
+if (process.env.NODE_ENV !== "production") {
+  registerDevKey(
+    process.env.PROMPT_STUDIO_DEV_KEY ||
+      "sk_dev_local_prompt_studio_key_32chars",
+  );
+}
+
 const authMiddleware = createAuthMiddleware();
 
 // ============================================================================
@@ -179,6 +207,11 @@ app.use(
   express.json({
     limit: "1mb",
     strict: true,
+    // AgentMail (Svix) signs the exact bytes it delivers, so keep them for
+    // the inbound webhook signature check instead of re-serializing req.body.
+    verify: (req, _res, buf) => {
+      (req as typeof req & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+    },
   }),
 );
 
@@ -1034,6 +1067,100 @@ app.post(
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
       sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to lint prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Harness export endpoint (Versioned)
+ *
+ * Returns the file a coding harness reads (CLAUDE.md, AGENTS.md, a Cursor
+ * rule, SKILL.md, an OpenCode agent, or an MCP tool definition).
+ */
+app.post(
+  `${API_BASE_PATH}/export/harness`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body as { ir?: PromptIR; format?: string };
+
+      if (!body.ir?.id) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir.id",
+          message: "IR ID is required",
+        });
+        return;
+      }
+
+      const format = String(body.format || "");
+      if (!HARNESS_FORMATS.some((entry) => entry.format === format)) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "format",
+          message: `Unknown format. Use one of: ${HARNESS_FORMATS.map((entry) => entry.format).join(", ")}`,
+        });
+        return;
+      }
+
+      const artifact = emitHarnessArtifact(body.ir, format as HarnessFormat);
+      addRateLimitHeaders(res);
+      res.json({ artifact, requestId: (req as any).id });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to export prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Answers endpoint (Versioned)
+ *
+ * Applies answers to the blocking questions and recompiles the IR.
+ */
+app.post(
+  `${API_BASE_PATH}/answers`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        ir?: PromptIR;
+        answers?: Record<string, string>;
+      };
+
+      if (!body.ir?.id) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir.id",
+          message: "IR ID is required",
+        });
+        return;
+      }
+
+      if (
+        !body.answers ||
+        typeof body.answers !== "object" ||
+        Object.keys(body.answers).length === 0
+      ) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "answers",
+          message: "answers is required and must contain at least one entry",
+        });
+        return;
+      }
+
+      const result = await answerIR(body.ir, body.answers);
+      addRateLimitHeaders(res);
+      res.json({
+        ir: result.ir,
+        lint: result.lint,
+        questions: result.questions,
+        requestId: (req as any).id,
+      });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to apply answers", {
         error: errMsg,
       });
     }
@@ -2649,6 +2776,52 @@ app.get(
 );
 
 // ============================================================================
+// AgentMail Endpoints (agent inbox, outbound mail, signed inbound replies)
+// ============================================================================
+
+/**
+ * Agent inbox - POST /v1/agentmail/inbox
+ */
+app.post(
+  `${API_BASE_PATH}/agentmail/inbox`,
+  authMiddleware,
+  createAgentInboxHandler,
+);
+
+/**
+ * Send or reply - POST /v1/agentmail/send
+ */
+app.post(
+  `${API_BASE_PATH}/agentmail/send`,
+  authMiddleware,
+  sendAgentMailHandler,
+);
+
+/**
+ * Received mail - GET /v1/agentmail/messages
+ */
+app.get(
+  `${API_BASE_PATH}/agentmail/messages`,
+  authMiddleware,
+  listAgentMailMessagesHandler,
+);
+
+/**
+ * Handled replies - GET /v1/agentmail/replies
+ */
+app.get(
+  `${API_BASE_PATH}/agentmail/replies`,
+  authMiddleware,
+  listAgentMailRepliesHandler,
+);
+
+/**
+ * AgentMail inbound webhook - POST /v1/agentmail/webhook
+ * Authenticated by the Svix signature, not an API key.
+ */
+app.post(`${API_BASE_PATH}/agentmail/webhook`, agentMailWebhookHandler);
+
+// ============================================================================
 // 405 Method Not Allowed Handler
 // ============================================================================
 
@@ -2693,6 +2866,11 @@ const knownRoutes = [
   { path: "/v1/webhooks", methods: ["GET", "POST"] },
   { path: "/v1/webhooks/:id", methods: ["GET", "PATCH", "DELETE"] },
   { path: "/v1/webhooks/:id/deliveries", methods: ["GET"] },
+  { path: "/v1/agentmail/inbox", methods: ["POST"] },
+  { path: "/v1/agentmail/send", methods: ["POST"] },
+  { path: "/v1/agentmail/messages", methods: ["GET"] },
+  { path: "/v1/agentmail/replies", methods: ["GET"] },
+  { path: "/v1/agentmail/webhook", methods: ["POST"] },
   { path: "/v1/templates", methods: ["GET", "POST"] },
   { path: "/v1/templates/:id", methods: ["GET", "PATCH", "DELETE"] },
   { path: "/v1/templates/:id/usage", methods: ["POST"] },

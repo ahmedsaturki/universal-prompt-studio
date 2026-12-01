@@ -13,12 +13,14 @@ export type {
   ImprovePromptResult,
   RefineIRResult,
   RefineStageResult,
+  AnswerIRResult,
 } from "./compile-contract.js";
 export {
   compilePrompt,
   understandPrompt,
   improvePrompt,
   refineIR,
+  answerIR,
   exportForHarness,
 } from "./compile-contract.js";
 

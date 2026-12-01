@@ -546,24 +546,39 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - Every span is inside the rendered text and maps a section back to the IR field that produced it.
 - Info-level deterministic checks no longer clutter the actionable issue list (they remain in `deterministic`).
 
+## Phase 20: Web UI wired to the compiler ✅ (2026-12-01)
+
+- New `packages/web-app/src/components/studio/StudioPanel.tsx` mounted inside `WorkspaceScreen` and calling the existing API:
+  - `POST /v1/lint` → structural score, verdict, per-dimension pass/fail and the concrete fix for each failure.
+  - `POST /v1/export/harness` (new route) → the rendered harness file (`CLAUDE.md`, `AGENTS.md`, `.mdc`, `SKILL.md`, OpenCode agent, MCP tool JSON) with Copy/Download.
+  - `POST /v1/answers` (new route) → applies answers to the open gaps, recompiles the IR, and pushes the new IR back to the app so the Generated Prompt and the panel lint both update.
+- Pipeline gained `answerIR(rawIR, answers)`: one implementation (`normalizeIR` → `applyAnswers` → `compileStage` → `lintPrompt`), used by the new route.
+- The capture screen had lost its prompt field: restored a textarea, a Quick/Guided mode select and a Compile button, so the workspace is reachable at all.
+- `Generated Prompt` falls back to `ir.rendered` when the response has no `prompt` string (the API returns the IR).
+- Web app is same-origin now: `API_BASE_URL` defaults to `/v1`, `vite.config.ts` proxies `/v1` to the API (`PROMPT_STUDIO_API_URL`, default `127.0.0.1:3100`), binds `0.0.0.0:3000`, and allows only the exact `VITE_ALLOWED_HOSTS` list. `templateService`/`apiClient` no longer hardcode `localhost:3000`.
+- Local auth: outside production the API registers `PROMPT_STUDIO_DEV_KEY` (default `sk_dev_local_prompt_studio_key_32chars`) via `registerDevKey`, so the bundled app works without a key exchange. Production never registers it.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
 - `npm run build` (`tsc -b`) — clean, exit 0.
-- Test suite (34 files, excluding the pre-existing `sse-compile-stream` hang) — **538 / 538 passed, 191 suites, 0 failed, ~14s**, exit 0.
+- Test suite (34 files, excluding the pre-existing `sse-compile-stream` hang) — **546 / 546 passed, 192 suites, 0 failed, ~23s**, exit 0.
 - Command: `RATE_LIMIT_MAX_REQUESTS=100000 RATE_LIMIT_BURST_LIMIT=100000 node --test --test-force-exit --test-timeout=120000 <files>`
 - New coverage: `lint`, `harness`, `no-network`, `diff`, `tokens`, `security-checks` (core) and `compile-contract`, `guided-loop` (pipeline).
 - CLI smoke test (real runs): `--help`, `compile` from stdin, `lint --min-score` returning exit 2, `export --all` writing 6 files + manifest, `install --dry-run`.
+- Web UI checked in a real browser (cloud preview, API on :3100 behind the Vite proxy): typed a prompt in guided mode, compiled, saw the workspace render the structural report (**59/100, revise**, 9 dimensions with fixes), answered the open gap ("A bulleted email draft under 120 words"), watched the question disappear and the Generated Prompt gain `Output format: A bulleted email draft under 120 words` plus `Known Unknowns: no known unknowns identified`, then rendered `AGENTS.md` (877 chars, real sections, no placeholder) in the export panel.
 
 ### What was NOT verified
-- Web UI flows (no browser check was performed in this change).
+- Only the lint panel, the answers loop and the harness export were browser-checked; other screens (Refine, Decompose, Test Bench, Library dialogs) were not exercised.
+- Screenshot export/download buttons were rendered but not driven to completion.
 - Electron packaging / installer.
 - Hosted deployment, multi-user isolation.
 - `npm test` at the repository root still does not pass `--test-force-exit`, so `packages/api/tests/endpoint-tests/sse-compile-stream.test.ts` hangs (pre-existing, proven before this change).
 
 ### Known gaps (deliberate, not hidden)
 - The 283 × 3 persona copies in `.claude/agents`, `.opencode/agents`, `.dsh/skills` (849 files) are **still duplicated**; the single-source generator is not built yet.
-- The web app does not yet expose lint, harness export, or blocking questions (the API, MCP, skill and CLI do).
+- The web questions card shows at most 3 gaps and keys answers by the gap description text; a numbered question id would be sturdier.
+- The compiler currently marks every generated gap `blocking: false`, so the card lists non-blocking gaps too instead of only blocking ones.
 - `authStore` is now local-only (no accounts exist); the editor greets a local profile. It is not a security boundary.
 - CI references `npm run lighthouse` and `coverage/lcov.info`, which this repository does not produce.
 - Storage is file/JSON with no multi-user isolation.
@@ -653,23 +668,28 @@ node packages/cli/dist/index.js lint-repo --min-score 65
 
 ### Environment Setup (Web App)
 ```bash
+# 1) الـAPI على 3100 (خارج production يسجل مفتاح التطوير تلقائياً)
+PORT=3100 npm run start:api
+
+# 2) الواجهة على 3000 مع proxy لـ /v1
 cd packages/web-app
-cp .env.example .env
-# عدل VITE_API_KEY=sk_dev_local_prompt_studio_key_32chars
+cp .env.example .env   # VITE_API_KEY=sk_dev_local_prompt_studio_key_32chars
 npm run dev
 ```
+- `VITE_API_BASE_URL` افتراضياً `/v1` (same-origin). `PROMPT_STUDIO_API_URL` يغير وجهة الـproxy.
+- `VITE_ALLOWED_HOSTS` قائمة مضيفين مفصولة بفواصل (بالضبط، بلا wildcard) — مطلوبة فقط لمضيف معاينة.
 
 ### Build Commands
 ```bash
 npm run build           # بناء المشروع (tsc -b)
 npm run test            # تشغيل كل الاختبارات
 npm run test:api        # اختبارات API فقط
-npm run start:api       # تشغيل خادم الـ API على :3000
-npm run dev --workspace=packages/web-app  # تشغيل Web App على :3002
+PORT=3100 npm run start:api # تشغيل خادم الـ API على :3100
+npm run dev --workspace=packages/web-app  # تشغيل Web App على :3000 (proxy → :3100)
 npm run start:mcp       # تشغيل خدمة الـ MCP
 ```
 
 ---
 
-*Last Updated: 2026-12-01 — Phase 11–14 (deterministic contract, harness outputs, structural lint, Arabic extraction).*
+*Last Updated: 2026-12-01 — Phase 20 (web UI wired to lint, harness export and the answers loop).*
 *Version: 0.3.0*

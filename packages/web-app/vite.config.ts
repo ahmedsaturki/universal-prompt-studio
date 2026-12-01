@@ -72,8 +72,21 @@ function injectAssetsIntoSW() {
 export default defineConfig({
   plugins: [react(), injectAssetsIntoSW()],
   server: {
-    port: 3001,
-    open: true,
+    host: "0.0.0.0",
+    port: 3000,
+    strictPort: true,
+    // Exact hosts only, supplied per environment (no blanket allowlist).
+    allowedHosts: process.env.VITE_ALLOWED_HOSTS
+      ? process.env.VITE_ALLOWED_HOSTS.split(",")
+      : undefined,
+    // The browser calls /v1 on its own origin; the dev server forwards it to
+    // the API. Keeps the app same-origin (no CORS, no hardcoded host).
+    proxy: {
+      "/v1": {
+        target: process.env.PROMPT_STUDIO_API_URL || "http://127.0.0.1:3100",
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: "dist",

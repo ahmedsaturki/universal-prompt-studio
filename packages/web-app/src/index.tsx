@@ -37,6 +37,7 @@ import {
   type ImportTemplateData,
 } from "./services/templateService";
 import { ImportExportDialog } from "./components/templates/ImportExportDialog";
+import { StudioPanel } from "./components/studio/StudioPanel";
 
 // Phase 9: Analytics
 import { useAnalytics, initAnalytics } from "./analytics";
@@ -203,7 +204,9 @@ export { APIClient, getAPIClient } from "./services/apiClient";
 // Constants
 // ============================================================================
 
-const API_BASE_URL = "http://localhost:3000/v1";
+// Same-origin by default; the dev server proxies /v1 to the API. Set
+// VITE_API_BASE_URL when the API lives on another origin.
+const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || "/v1";
 
 // API key for auth middleware (must start with 'sk_' and be >20 chars)
 const API_KEY = import.meta.env.VITE_API_KEY || "";
@@ -1094,6 +1097,67 @@ const App: React.FC = () => {
               scores: result?.scores,
               promptId: result?.ir?.id ?? "prompt",
             }),
+            // Prompt input + compile trigger
+            React.createElement(
+              "div",
+              { className: "mt-4 border-t border-border pt-4" },
+              React.createElement(
+                "label",
+                {
+                  htmlFor: "prompt-input",
+                  className: "block text-sm font-medium text-text mb-1",
+                },
+                "Your prompt",
+              ),
+              React.createElement("textarea", {
+                id: "prompt-input",
+                value: content,
+                onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                  setContent(e.target.value),
+                rows: 6,
+                placeholder:
+                  "Describe what you want the model to do. The compiler asks when something required is missing…",
+                className:
+                  "w-full px-3 py-2 text-sm rounded border border-border bg-subtle text-text font-mono",
+              }),
+              React.createElement(
+                "div",
+                { className: "mt-3 flex flex-wrap items-center gap-2" },
+                React.createElement(
+                  "select",
+                  {
+                    value: mode,
+                    onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                      setMode(e.target.value as "quick" | "guided"),
+                    "aria-label": "Compile mode",
+                    className:
+                      "px-3 py-2 text-sm rounded border border-border bg-subtle text-text",
+                  },
+                  React.createElement("option", { value: "quick" }, "Quick"),
+                  React.createElement(
+                    "option",
+                    { value: "guided" },
+                    "Guided (asks when it must)",
+                  ),
+                ),
+                React.createElement(
+                  "button",
+                  {
+                    onClick: () => void handleSubmit(),
+                    disabled: sseLoading || !content.trim(),
+                    className:
+                      "px-4 py-2 text-sm bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50",
+                  },
+                  sseLoading ? "Compiling…" : "Compile",
+                ),
+              ),
+              sseError &&
+                React.createElement(
+                  "p",
+                  { className: "mt-2 text-sm text-red-600", role: "alert" },
+                  sseError,
+                ),
+            ),
           ),
           // Prompts List Section
           React.createElement(
@@ -1293,7 +1357,8 @@ const App: React.FC = () => {
     setLoading: (v: boolean) => void;
     setError: (v: string | null) => void;
     onBack: () => void;
-  }> = ({ result, error, loading, setLoading, setError, onBack }) => {
+    onIrChange?: (ir: NonNullable<CompileResult["ir"]>) => void;
+  }> = ({ result, error, loading, setLoading, setError, onBack, onIrChange }) => {
     if (!result?.ir) {
       return React.createElement(
         "div",
@@ -1389,10 +1454,13 @@ const App: React.FC = () => {
           React.createElement(
             "pre",
             { className: "whitespace-pre-wrap text-sm text-text font-mono" },
-            result.prompt,
+            result.prompt || result.ir?.rendered || "(no prompt rendered)",
           ),
         ),
       ),
+
+      // Structural lint, blocking questions, and harness export
+      React.createElement(StudioPanel, { ir: result.ir, onIrChange }),
 
       // Intent Structure
       React.createElement(
@@ -1707,6 +1775,10 @@ const App: React.FC = () => {
               setLoading,
               setError,
               onBack: handleGoBack,
+              onIrChange: (ir) =>
+                setResult((prev) =>
+                  prev ? { ...prev, ir, prompt: ir.rendered || prev.prompt } : prev,
+                ),
             }),
           currentScreen === "test-bench" &&
             React.createElement(TestBenchScreen, {

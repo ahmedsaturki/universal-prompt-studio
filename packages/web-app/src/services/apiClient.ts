@@ -71,7 +71,7 @@ class APIClient {
 
   constructor(config: Partial<APIClientConfig> = {}) {
     this.config = {
-      baseUrl: "http://localhost:3000",
+      baseUrl: import.meta.env.VITE_API_BASE_URL || "/v1",
       timeout: 30000,
       retries: 3,
       ...config,

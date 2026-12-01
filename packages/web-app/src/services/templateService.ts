@@ -3,7 +3,8 @@
  * API client for template library, import/export, sharing, and metrics.
  */
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:3000";
+// Same origin by default; the dev server proxies /v1 to the API.
+const API_BASE = import.meta.env.VITE_API_BASE || window.location.origin;
 const API_KEY = import.meta.env.VITE_API_KEY || "";
 
 function getAuthHeaders(): Record<string, string> {
