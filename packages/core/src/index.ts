@@ -77,6 +77,44 @@ export {
   TWO_STEP_CHAIN_TARGET,
 } from "./decomposition.js";
 
+// Structural lint (deterministic, no model)
+export type {
+  LintRule,
+  LintDimensionResult,
+  LintVerdict,
+  PromptLintResult,
+  LintOptions,
+} from "./lint.js";
+export {
+  LINT_RULES,
+  LINT_ECONOMY_WEIGHT,
+  LINT_ECONOMY_MAX_WORDS,
+  LINT_VERDICT_THRESHOLDS,
+  lintPrompt,
+} from "./lint.js";
+
+// Harness-native emitters
+export type {
+  HarnessFormat,
+  HarnessArtifact,
+  HarnessFormatInfo,
+} from "./harness.js";
+export {
+  HARNESS_FORMATS,
+  emitHarnessArtifact,
+  emitAllHarnessArtifacts,
+  listHarnessFormats,
+  slugify,
+} from "./harness.js";
+
+// Project instructions builder
+export type {
+  ProjectFile,
+  ProjectInstructionsInput,
+  ProjectInstructionsResult,
+} from "./project-instructions.js";
+export { buildProjectInstructions } from "./project-instructions.js";
+
 // Export renderers (Phase 4)
 export type { ExportFormat, ExportOptions, ExportResult } from "./export.js";
 export {

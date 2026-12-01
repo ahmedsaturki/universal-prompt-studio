@@ -14,6 +14,7 @@ import type {
   Gap,
   CritiqueResult,
 } from "@prompt-studio/core";
+import { containsArabic, extractArabicSignals } from "../lang/ar.js";
 import type { PipelineContext } from "../types.js";
 import { STAGES, createCacheKey } from "../types.js";
 
@@ -831,11 +832,21 @@ export const understandStage = {
       };
     }
 
-    // Build the intent
-    const goal = extractGoal(rawInput);
-    const audience = extractAudience(rawInput);
-    const successCriteria = extractSuccessCriteria(rawInput);
-    const constraints = extractConstraints(rawInput);
+    // Build the intent. English rules run first; Arabic signals fill the
+    // fields those rules cannot see. This is bilingual extraction, not a
+    // translation layer.
+    const arabic = containsArabic(rawInput)
+      ? extractArabicSignals(rawInput)
+      : undefined;
+
+    const goal = arabic?.goal || extractGoal(rawInput);
+    const audience = arabic?.audience || extractAudience(rawInput);
+    const successCriteria =
+      arabic?.successCriteria || extractSuccessCriteria(rawInput);
+    const constraints = [
+      ...(arabic?.constraints ?? []),
+      ...extractConstraints(rawInput),
+    ];
     const highStakes = detectHighStakes(rawInput);
 
     // Build intent

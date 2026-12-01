@@ -1,253 +1,92 @@
-# Studio Skill for Agent Integration
+---
+name: prompt-studio
+description: Turn plain language into a professional, structured prompt — with no model call. Compiles intent into prompts for any harness (Claude Code, Codex, OpenCode, Cursor, DeepSeek), lints prompts for missing structure, and exports the file your harness reads.
+---
 
-Provides MCP-style tools for prompt engineering workflows. Enables AI agents to use the Prompt Studio pipeline through natural language tools.
+# Prompt Studio Skill
 
-## Overview
+Turns a rough request into a prompt with a role, task, context, hard
+constraints, success criteria, and an output contract — deterministically.
 
-The `@prompt-studio/skill` package provides a skill system for AI agents to interact with the Prompt Studio pipeline. It exposes seven core tools that map to the pipeline stages and a library function for managing prompts.
+**No model is called.** The harness running this skill already provides the
+model. Prompt Studio is the compiler: same input, same output, offline, free,
+and auditable.
 
-The tools provide an MCP-style interface for prompt engineering workflows, enabling agents to:
+## Install
 
-1. Understand and analyze prompt requirements
-2. Compile structured prompts to various targets
-3. Critique and evaluate prompt quality
-4. Refine prompts through natural-language feedback
-5. Decompose complex tasks into chains
-6. Manage prompts in a library
-7. Execute test runs for quality validation
+```bash
+npm install @prompt-studio/skill
+```
 
-## Available Tools
+The package depends on `@prompt-studio/core` and `@prompt-studio/pipeline`
+(local file dependencies until the packages are published).
 
-### `studio_understand`
+## Tools
 
-Analyzes user input to extract intent, constraints, preferences, gaps, and contradictions.
+Every function returns `{ success, data?, error? }`.
 
-**Input:**
+| Function | What it does |
+| --- | --- |
+| `studio_understand({ input })` | Intent Ledger: goal, audience, success criteria, constraints, gaps, blocking questions |
+| `studio_compile({ input, targetId? })` | Compile plain language into a finished prompt; includes the structural lint |
+| `studio_critique({ content })` | Structural report: which elements are present or missing, with a fix for each |
+| `studio_lint({ content })` | Alias of `studio_critique` |
+| `studio_refine({ content, feedback })` | Rewrite the prompt with feedback; returns score before and after |
+| `studio_decompose({ content })` | Split a prompt into ordered steps with contracts |
+| `studio_export({ input, format })` | Emit `CLAUDE.md`, `AGENTS.md`, a Cursor rule, `SKILL.md`, an OpenCode agent, or an MCP tool definition |
+| `studio_test({ input, iterations? })` | Dry-run compile check; reports only what it observed |
 
-- `input` (string): The user's prompt or request to analyze
+### Harness formats
 
-**Output:**
+`claude_md`, `agents_md`, `cursor_rule`, `skill_md`, `opencode_agent`,
+`mcp_tool`.
 
-- `intent`: Identified user intent
-- `constraints`: List of constraints found
-- `preferences`: User preferences extracted
-- `gaps`: Identified knowledge gaps
-- `contradictions`: Any conflicting requirements
+## Usage
 
-### `studio_compile`
+```ts
+import { studio_compile, studio_export, studio_refine } from "@prompt-studio/skill";
 
-Compiles a prompt request into a structured PromptIR.
-
-**Input:**
-
-- `intent` (string): The intent specification
-- `constraints` (array): Required constraints
-- `preferences` (array): User preferences
-- `targets` (array): Target definitions for rendering
-- `systemPrompt` (string, optional): System-level instructions
-
-**Output:**
-
-- `PromptIR` object ready for rendering
-
-### `studio_critique`
-
-Critiques a PromptIR or rendered output against quality criteria.
-
-**Input:**
-
-- `promptIR`: The prompt IR to critique
-- `targets` (array): Target definitions
-- `rubric` (object): Scoring rubric dimensions
-
-**Output:**
-
-- `CritiqueResult` with scores, issues, and recommendation
-
-### `studio_refine`
-
-Applies quick refinements to improve a prompt.
-
-**Input:**
-
-- `promptIR`: The prompt IR to refine
-- `actions` (array): Quick action suggestions to apply
-- `options` (object): Refinement options (e.g., maxTokens, strictness)
-
-**Output:**
-
-- Refined `PromptIR`
-
-### `studio_decompose`
-
-Breaks down a complex request into manageable sub-requests.
-
-**Input:**
-
-- `input` (string): Complex request to decompose
-- `depth` (number, optional): Decomposition depth
-
-**Output:**
-
-- `steps`: Array of sub-requests
-- `gaps`: Knowledge gaps between steps
-
-### `studio_library`
-
-Manages the prompt template library.
-
-**Input:**
-
-- `action` (string): 'list', 'get', 'save', or 'delete'
-- `id` (string, optional): Prompt ID for get/delete
-- `prompt` (object, optional): Prompt to save
-
-**Output:**
-
-- List of prompts or saved/operation result
-
-### `studio_test`
-
-Executes test runs for prompts with style profile application. Records results and metrics for quality validation.
-
-**Input:**
-
-- `input` (string): Input text to test with
-- `promptId` (string, optional): ID of existing prompt to test
-- `content` (string, optional): Prompt content to test
-- `styleProfileId` (string, optional): Style profile ID to apply
-- `targetId` (string, optional): Target to compile to
-- `iterations` (number, optional): Number of test iterations (1-10, default: 1)
-- `mode` ('quick' | 'guided', optional): Test execution mode
-- `inputLanguage` (string, optional): Input language (default: 'en')
-- `outputLanguage` (string, optional): Output language (default: 'en')
-
-**Output:**
-
-- `StudioTestResult` with test run ID, status, iterations, and results
-
-## Resources
-
-### `mcp://studio/targets`
-
-Returns available target definitions for rendering.
-
-### `mcp://studio/rubric`
-
-Returns the default rubric for prompt evaluation.
-
-### `mcp://studio/prompts`
-
-Returns the prompt template library.
-
-## Usage Example
-
-```typescript
-import {
-  studio_understand,
-  studio_compile,
-  studio_critique,
-} from "@prompt-studio/skill";
-
-// Analyze user input
-const understanding = await studio_understand({
-  input: "Create a video explaining quantum computing for 10-year-olds",
+const compiled = await studio_compile({
+  input: "عايز خطة تسويق لمتجر قهوة صغير، معيار النجاح إن الخطة تشمل ميزانية وقنوات",
+  targetId: "chat_completion",
 });
 
-// Compile prompt
-const promptIR = await studio_compile({
-  intent: understanding.data.intent,
-  constraints: understanding.data.constraints,
-  preferences: understanding.data.preferences,
-  targets: [{ id: "hyperframes", version: "v1" }],
+if (!compiled.success) throw new Error(compiled.error);
+
+// The rendered prompt contains the user's own content.
+console.log(compiled.data.rendered);
+
+// The file Claude Code reads.
+const claudeMd = await studio_export({
+  input: "اكتب لي دليل مراجعة كود للفريق",
+  format: "claude_md",
 });
 
-// Critique result
-const critique = await studio_critique({
-  promptIR: promptIR.data,
+// Rewrite with feedback; both scores are real.
+const refined = await studio_refine({
+  content: String(compiled.data.rendered),
+  feedback: "shorter",
 });
 ```
 
-## Integration with MCP Servers
+## The MCP server
 
-This skill package integrates with the MCP server implementation in `packages/mcp-server/src/index.ts`. The skill system provides:
+The same tools are exposed over MCP (stdio) by `prompt-studio-mcp`:
 
-1. **Tool abstraction layer**: Tools can be invoked directly via TypeScript or through MCP clients
-2. **Type safety**: All inputs and outputs are strongly typed
-3. **Pipeline consistency**: Maintains the same stage names as the underlying pipeline
-4. **Resource access**: Provides access to targets, rubric, and prompt library via MCP resources
-
-## Key Types
-
-### `StudioToolName`
-
-Union type of all available tool names:
-
-```typescript
-type StudioToolName =
-  | "studio_understand"
-  | "studio_compile"
-  | "studio_critique"
-  | "studio_refine"
-  | "studio_decompose"
-  | "studio_library"
-  | "studio_test";
+```bash
+node packages/mcp-server/dist/index.js
 ```
 
-### `StudioToolCall`
+Tools: `studio_understand`, `studio_compile`, `studio_critique`,
+`studio_refine`, `studio_decompose`, `studio_library`, `studio_test`,
+`studio_lint`, `studio_export`.
 
-Structure for invoking a tool:
+Resources: `mcp://studio/targets`, `mcp://studio/rubric`,
+`mcp://studio/prompts`.
 
-```typescript
-interface StudioToolCall {
-  tool: StudioToolName;
-  input: Record<string, unknown>;
-}
-```
+## What this does NOT do
 
-### `StudioToolResult`
-
-Structure returned from tool invocation:
-
-```typescript
-interface StudioToolResult {
-  success: boolean;
-  data?: unknown;
-  error?: string;
-  warnings?: string[];
-}
-```
-
-### `CritiqueSummary`
-
-Summary of critique results:
-
-```typescript
-interface CritiqueSummary {
-  scores: Record<string, number>;
-  totalScore: number;
-  verdict: "pass" | "revise" | "fail";
-  issues: Issue[];
-  deterministicChecks: DeterministicCheckResult[];
-}
-```
-
-## Helper Functions
-
-- `formatResult(result)`: Format a tool result as string or JSON
-- `isReadyForUse(critiqueResult)`: Check if critique passes
-- `getQuickActionDescription(action)`: Get description for quick actions
-- `isValidToolName(name)`: Type guard for tool name validation
-- `formatTestResult(result)`: Format a test result as string or JSON
-- `isTestCompleted(result)`: Check if a test run completed successfully
-- `createTestConfig(input, options?)`: Create a Studio Test configuration
-
-## Package Dependencies
-
-- `@prompt-studio/core`: Core IR schema and types
-- `@prompt-studio/pipeline`: Pipeline stage types and handlers
-
-## Version
-
-Current version: 0.1.8
-Compatible with: IR Schema v1.0.0
+- It does not call an LLM, and it has no provider configuration.
+- It does not grade "quality" with a model. The score is a weighted measure of
+  structural completeness, and it says so.
+- It does not claim a test passed unless the compile actually succeeded.

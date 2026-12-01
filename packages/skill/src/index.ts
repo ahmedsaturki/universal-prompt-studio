@@ -10,6 +10,17 @@ import type {
   Issue as IssueType,
   DeterministicCheckResult as DeterministicCheckResultType,
 } from "@prompt-studio/core";
+import {
+  decomposePrompt,
+  emitHarnessArtifact,
+  lintPrompt,
+  type HarnessFormat,
+} from "@prompt-studio/core";
+import {
+  compilePrompt,
+  understandPrompt,
+  improvePrompt,
+} from "@prompt-studio/pipeline";
 
 // Re-export core types for convenience
 export type {
@@ -263,4 +274,197 @@ export function createTestConfig(
     inputLanguage: options?.inputLanguage || "en",
     outputLanguage: options?.outputLanguage || "en",
   };
+}
+
+// ============================================================================
+// Real tools
+//
+// These wrap the single deterministic compile contract. Nothing here calls a
+// model: the harness running the skill already provides one.
+// ============================================================================
+
+function failure(error: unknown): StudioToolResult {
+  return {
+    success: false,
+    error: error instanceof Error ? error.message : String(error),
+  };
+}
+
+export interface StudioUnderstandInput {
+  input: string;
+  mode?: "quick" | "guided";
+  languageHint?: string;
+  outputLanguage?: string;
+}
+
+/** Extract an Intent Ledger (goal, audience, criteria, gaps, questions). */
+export async function studio_understand(
+  args: StudioUnderstandInput,
+): Promise<StudioToolResult> {
+  try {
+    const result = await understandPrompt(args.input, {
+      mode: args.mode,
+      inputLanguage: args.languageHint,
+      outputLanguage: args.outputLanguage,
+    });
+    return {
+      success: true,
+      data: {
+        understandingId: result.ir.id,
+        goal: result.ir.intent.goal,
+        audience: result.ir.intent.audience,
+        successCriteria: result.ir.intent.successCriteria,
+        constraints: result.ir.intent.constraints.map((c) => c.description),
+        gaps: result.ir.intent.knownUnknowns,
+        assumptions: result.assumptions,
+        recommendedTarget: result.recommendedTarget,
+        questions: result.questions,
+      },
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export interface StudioCompileInput {
+  input: string;
+  targetId?: string;
+  mode?: "quick" | "guided";
+  outputLanguage?: string;
+}
+
+/** Compile plain language into a finished prompt. */
+export async function studio_compile(
+  args: StudioCompileInput,
+): Promise<StudioToolResult> {
+  try {
+    const result = await compilePrompt(args.input, {
+      targetId: args.targetId,
+      mode: args.mode,
+      outputLanguage: args.outputLanguage,
+    });
+    return {
+      success: true,
+      data: {
+        promptId: result.ir.id,
+        target: result.target,
+        rendered: result.rendered,
+        intent: result.ir.intent,
+        lint: result.lint,
+        questions: result.questions,
+      },
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Structural inspection of a prompt (deterministic, not model-graded). */
+export async function studio_critique(args: {
+  content: string;
+  maxWords?: number;
+}): Promise<StudioToolResult> {
+  try {
+    const lint = lintPrompt(args.content, { maxWords: args.maxWords });
+    return { success: true, data: lint };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Alias: the lint is the critique. Explicit for harness authors. */
+export async function studio_lint(args: {
+  content: string;
+  maxWords?: number;
+}): Promise<StudioToolResult> {
+  return studio_critique(args);
+}
+
+/** Apply feedback and return the rewritten prompt with scores. */
+export async function studio_refine(args: {
+  content: string;
+  feedback: string;
+  targetId?: string;
+}): Promise<StudioToolResult> {
+  try {
+    const result = await improvePrompt(args.content, args.feedback, {
+      targetId: args.targetId,
+    });
+    return {
+      success: true,
+      data: {
+        promptId: result.ir.id,
+        changed: result.before !== result.after,
+        rendered: result.after,
+        before: result.before,
+        scoreBefore: result.scoreBefore,
+        scoreAfter: result.scoreAfter,
+      },
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Split a prompt into ordered steps with contracts. */
+export function studio_decompose(args: { content: string }): StudioToolResult {
+  try {
+    return { success: true, data: decomposePrompt(args.content) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Emit the file the harness reads (CLAUDE.md, AGENTS.md, SKILL.md, ...). */
+export async function studio_export(args: {
+  input: string;
+  format: HarnessFormat;
+  targetId?: string;
+}): Promise<StudioToolResult> {
+  try {
+    const compiled = await compilePrompt(args.input, {
+      targetId: args.targetId,
+    });
+    return {
+      success: true,
+      data: emitHarnessArtifact(compiled.ir, args.format),
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Dry-run compile check. Reports only what it observed. */
+export async function studio_test(args: {
+  input: string;
+  iterations?: number;
+  targetId?: string;
+}): Promise<StudioToolResult> {
+  try {
+    const iterations = Math.min(Math.max(args.iterations || 1, 1), 10);
+    const results: Array<Record<string, unknown>> = [];
+    for (let i = 0; i < iterations; i += 1) {
+      const compiled = await compilePrompt(args.input, {
+        targetId: args.targetId,
+      });
+      results.push({
+        iteration: i + 1,
+        status: "compiled",
+        promptId: compiled.ir.id,
+        lintScore: compiled.lint.score,
+      });
+    }
+    return {
+      success: true,
+      data: {
+        testRunId: `test_run_${Date.now()}`,
+        iterations,
+        status: "completed",
+        mode: "compile_dry_run",
+        results,
+      },
+    };
+  } catch (error) {
+    return failure(error);
+  }
 }

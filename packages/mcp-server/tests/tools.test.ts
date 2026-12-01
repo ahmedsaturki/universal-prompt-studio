@@ -14,8 +14,14 @@ import {
 } from "../dist/index.js";
 
 describe("MCP Server Tools", () => {
-  it("should have exactly 7 tools (6 core + studio_test)", () => {
-    assert.equal(STUDIO_TOOLS.length, 7);
+  it("should have exactly 9 tools", () => {
+    assert.equal(STUDIO_TOOLS.length, 9);
+  });
+
+  it("should expose lint and harness export tools", () => {
+    const toolNames = STUDIO_TOOLS.map((t) => t.name);
+    assert.ok(toolNames.includes("studio_lint"));
+    assert.ok(toolNames.includes("studio_export"));
   });
 
   it("should include all 6 core tools", () => {

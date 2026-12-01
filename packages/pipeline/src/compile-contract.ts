@@ -1,0 +1,369 @@
+/**
+ * Compile Contract
+ *
+ * ONE deterministic path from plain language to a prompt. Every surface (web,
+ * desktop, MCP, skill, REST) calls this module; none of them re-implements it.
+ *
+ * No model is called here by design: the harness supplies the model.
+ */
+
+import {
+  createPromptIR,
+  getTarget,
+  listTargetIds,
+  lintPrompt,
+  emitHarnessArtifact,
+  type HarnessArtifact,
+  type HarnessFormat,
+  type PromptIR,
+  type PromptLintResult,
+} from "@prompt-studio/core";
+import { understandStage } from "./stages/understand.js";
+import { compileStage } from "./stages/compile.js";
+import { reviseStage } from "./stages/revise.js";
+import { createPipelineContext, generateTraceId } from "./pipeline.js";
+import { detectInputLanguage } from "./lang/ar.js";
+import type { BlockingQuestion, PipelineContext } from "./types.js";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface CompilePromptOptions {
+  /** Output target id (default: chat_completion) */
+  targetId?: string;
+
+  /** Output language (default: detected input language) */
+  outputLanguage?: string;
+
+  /** Input language override */
+  inputLanguage?: string;
+
+  /** quick infers defaults; guided surfaces blocking questions */
+  mode?: "quick" | "guided";
+
+  /** Override the lint economy limit */
+  maxWords?: number;
+}
+
+export interface CompilePromptResult {
+  ir: PromptIR;
+  rendered: string;
+  target: { id: string; version: string };
+  lint: PromptLintResult;
+  questions: BlockingQuestion[];
+  inputLanguage: string;
+  traceId: string;
+  durationMs: number;
+}
+
+export interface UnderstandPromptResult {
+  ir: PromptIR;
+  questions: BlockingQuestion[];
+  assumptions: string[];
+  recommendedTarget: string;
+  inputLanguage: string;
+  traceId: string;
+  durationMs: number;
+}
+
+export interface ImprovePromptResult extends CompilePromptResult {
+  /** Rendered prompt before the feedback was applied */
+  before: string;
+
+  /** Rendered prompt after the feedback was applied */
+  after: string;
+
+  feedback: string;
+
+  /** Structural score before / after */
+  scoreBefore: number;
+  scoreAfter: number;
+}
+
+export interface RefineStageResult {
+  stage: string;
+  success: boolean;
+  durationMs: number;
+}
+
+export interface RefineIRResult {
+  ir: PromptIR;
+  results: RefineStageResult[];
+  scoreBefore: number;
+  scoreAfter: number;
+}
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+function resolveTarget(targetId: string): { id: string; version: string } {
+  const target = getTarget(targetId);
+  if (!target) {
+    throw new Error(
+      `Unknown target "${targetId}". Available targets: ${listTargetIds().join(", ")}`,
+    );
+  }
+  return { id: target.id, version: target.version };
+}
+
+function questionsFromIR(ir: PromptIR): BlockingQuestion[] {
+  return ir.intent.knownUnknowns
+    .filter((gap) => gap.blocking)
+    .slice(0, 3)
+    .map((gap, index) => ({
+      id: `gap_${index + 1}`,
+      question: gap.description,
+      hasDefault: gap.defaultValue !== undefined && gap.defaultValue !== "",
+      defaultValue: gap.defaultValue,
+    }));
+}
+
+function makeContext(
+  input: string,
+  inputLanguage: string,
+  outputLanguage: string,
+  mode: "quick" | "guided",
+): PipelineContext {
+  const context = createPipelineContext({
+    mode,
+    inputLanguage,
+    outputLanguage,
+  });
+  context.rawInput = input;
+  return context;
+}
+
+// ============================================================================
+// Public contract
+// ============================================================================
+
+/**
+ * Compile plain language into a prompt. Deterministic and model-free.
+ */
+export async function compilePrompt(
+  input: string,
+  options: CompilePromptOptions = {},
+): Promise<CompilePromptResult> {
+  const startedAt = Date.now();
+  const trimmed = input.trim();
+
+  if (!trimmed) {
+    throw new Error("Input is empty: nothing to compile.");
+  }
+
+  const inputLanguage =
+    options.inputLanguage || detectInputLanguage(trimmed);
+  const outputLanguage = options.outputLanguage || inputLanguage;
+  const target = resolveTarget(options.targetId || "chat_completion");
+
+  const context = makeContext(
+    trimmed,
+    inputLanguage,
+    outputLanguage,
+    options.mode ?? "quick",
+  );
+
+  const baseIR = createPromptIR(trimmed, outputLanguage, target);
+
+  const understood = await understandStage.run(
+    { ir: baseIR, traceId: context.traceId, input: trimmed },
+    context,
+  );
+
+  const compiled = await compileStage.run(
+    { ir: understood.ir, traceId: context.traceId, input: trimmed },
+    context,
+  );
+
+  const rendered = compiled.ir.rendered || "";
+  const lint = lintPrompt(rendered, { maxWords: options.maxWords });
+
+  return {
+    ir: compiled.ir,
+    rendered,
+    target,
+    lint,
+    questions: questionsFromIR(compiled.ir),
+    inputLanguage,
+    traceId: context.traceId,
+    durationMs: Date.now() - startedAt,
+  };
+}
+
+/**
+ * Run only the understand stage: extract the Intent Ledger and the blocking
+ * questions, without rendering anything.
+ */
+export async function understandPrompt(
+  input: string,
+  options: Omit<CompilePromptOptions, "targetId"> = {},
+): Promise<UnderstandPromptResult> {
+  const startedAt = Date.now();
+  const trimmed = input.trim();
+  if (!trimmed) {
+    throw new Error("Input is empty: nothing to understand.");
+  }
+
+  const inputLanguage = options.inputLanguage || detectInputLanguage(trimmed);
+  const outputLanguage = options.outputLanguage || inputLanguage;
+  const context = makeContext(
+    trimmed,
+    inputLanguage,
+    outputLanguage,
+    options.mode ?? "quick",
+  );
+
+  const baseIR = createPromptIR(trimmed, outputLanguage, {
+    id: "chat_completion",
+    version: getTarget("chat_completion")?.version || "1.0.0",
+  });
+
+  const understood = await understandStage.run(
+    { ir: baseIR, traceId: context.traceId, input: trimmed },
+    context,
+  );
+
+  return {
+    ir: understood.ir,
+    questions: questionsFromIR(understood.ir),
+    assumptions: (understood.assumptions || []).map((a) => a.description),
+    recommendedTarget:
+      (understood.ir.tags?.target_recommendation as string) ||
+      "chat_completion",
+    inputLanguage,
+    traceId: context.traceId,
+    durationMs: Date.now() - startedAt,
+  };
+}
+
+/**
+ * Improve an existing prompt: compile it, apply feedback with the revise
+ * stage, then recompile. The "before" and "after" are both real outputs.
+ */
+export async function improvePrompt(
+  input: string,
+  feedback: string,
+  options: CompilePromptOptions = {},
+): Promise<ImprovePromptResult> {
+  const first = await compilePrompt(input, options);
+  const before = first.rendered;
+  const scoreBefore = first.lint.score;
+
+  const context = makeContext(
+    input.trim(),
+    first.inputLanguage,
+    options.outputLanguage || first.inputLanguage,
+    options.mode ?? "quick",
+  );
+  context.overrides = {
+    isRefinement: true,
+    feedback,
+    refineCycle: 1,
+  };
+
+  const revised = await reviseStage.run(
+    { ir: first.ir, traceId: context.traceId, input: input.trim() },
+    context,
+  );
+
+  const after = revised.ir.rendered || before;
+  const lintAfter = lintPrompt(after, { maxWords: options.maxWords });
+
+  return {
+    ...first,
+    ir: revised.ir,
+    rendered: after,
+    lint: lintAfter,
+    before,
+    after,
+    feedback,
+    scoreBefore,
+    scoreAfter: lintAfter.score,
+  };
+}
+
+/**
+ * Refine an IR that a client already holds (used by POST /v1/refine).
+ * Runs the real compile + revise stages and reports real durations.
+ */
+function normalizeIR(ir: PromptIR): PromptIR {
+  const target =
+    ir.target && ir.target.id
+      ? ir.target
+      : { id: "chat_completion", version: "1.0.0" };
+  const base = createPromptIR(
+    ir.sourceHash || ir.id || "input",
+    ir.outputLanguage || "en",
+    target,
+  );
+  const intent = ir.intent || base.intent;
+  return {
+    ...base,
+    ...ir,
+    target,
+    intent: {
+      ...base.intent,
+      ...intent,
+      constraints: intent.constraints || [],
+      preferences: intent.preferences || [],
+      nonGoals: intent.nonGoals || [],
+      knownUnknowns: intent.knownUnknowns || [],
+      contradictions: intent.contradictions || [],
+      failureModes: intent.failureModes || [],
+    },
+  };
+}
+
+export async function refineIR(
+  rawIR: PromptIR,
+  feedback: string,
+): Promise<RefineIRResult> {
+  // Clients may hold an older or partial IR; normalise it instead of
+  // failing the request. The compile stage then fills whatever is missing.
+  const ir = normalizeIR(rawIR);
+  const traceId = generateTraceId();
+  const scoreBefore = lintPrompt(ir).score;
+
+  const compileStarted = Date.now();
+  const context = createPipelineContext({
+    mode: "quick",
+    inputLanguage: ir.outputLanguage || "en",
+    outputLanguage: ir.outputLanguage || "en",
+  });
+  context.traceId = traceId;
+  context.rawInput = ir.sourceHash;
+  context.overrides = { isRefinement: true, feedback, refineCycle: 1 };
+
+  const compiled = await compileStage.run(
+    { ir, traceId, input: ir.sourceHash },
+    context,
+  );
+  const compileMs = Date.now() - compileStarted;
+
+  const reviseStarted = Date.now();
+  const revised = await reviseStage.run(
+    { ir: compiled.ir, traceId, input: ir.sourceHash },
+    context,
+  );
+  const reviseMs = Date.now() - reviseStarted;
+
+  return {
+    ir: revised.ir,
+    results: [
+      { stage: "compile", success: true, durationMs: compileMs },
+      { stage: "revise", success: true, durationMs: reviseMs },
+    ],
+    scoreBefore,
+    scoreAfter: lintPrompt(revised.ir).score,
+  };
+}
+
+/** Emit a compiled prompt in a harness-native format. */
+export function exportForHarness(
+  ir: PromptIR,
+  format: HarnessFormat,
+): HarnessArtifact {
+  return emitHarnessArtifact(ir, format);
+}

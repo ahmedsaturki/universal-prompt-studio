@@ -5,6 +5,31 @@
 export * from "./types.js";
 export * from "./pipeline.js";
 
+// The single compile contract every surface wraps
+export type {
+  CompilePromptOptions,
+  CompilePromptResult,
+  UnderstandPromptResult,
+  ImprovePromptResult,
+  RefineIRResult,
+  RefineStageResult,
+} from "./compile-contract.js";
+export {
+  compilePrompt,
+  understandPrompt,
+  improvePrompt,
+  refineIR,
+  exportForHarness,
+} from "./compile-contract.js";
+
+// Bilingual signal extraction
+export type { ArabicSignals, ArabicConstraint } from "./lang/ar.js";
+export {
+  containsArabic,
+  detectInputLanguage,
+  extractArabicSignals,
+} from "./lang/ar.js";
+
 // Export stage handlers
 export { understandStage } from "./stages/understand.js";
 export { premiseAuditStage } from "./stages/premise_audit.js";

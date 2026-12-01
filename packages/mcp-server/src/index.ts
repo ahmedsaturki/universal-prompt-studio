@@ -1,13 +1,12 @@
 /**
  * Prompt Studio MCP Server
  *
- * MCP server that exposes 7 core tools for working with Prompt Studio:
- * 6 MVP tools (studio_understand, studio_compile, studio_critique, studio_refine,
- * studio_decompose, studio_library) + 1 test bench tool (studio_test).
+ * Every tool delegates to the single deterministic compile contract in
+ * @prompt-studio/pipeline. No tool re-implements the compiler, and no tool
+ * returns placeholder text.
  *
- * Transports: stdio (local) and Streamable HTTP (hosted).
- *
- * Uses the Studio Core pipeline for all operations.
+ * Transports: stdio (local). The server is model-free by design: the MCP
+ * client already provides the model.
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -17,1257 +16,199 @@ import {
   CallToolRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
+  ListPromptsRequestSchema,
+  GetPromptRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import {
-  validatePromptIR,
-  createPromptIR,
   getAllTargets,
   getTarget,
   listTargetIds,
-  redactSecrets,
-  getRedactionSummary,
+  decomposePrompt,
+  lintPrompt,
   RUBRIC_DIMENSIONS,
   RUBRIC_MAX_SCORE,
-  DETERMINISTIC_CHECKS,
-  DEFAULT_DETERMINISTIC_CHECKS,
-  runDeterministicChecks,
-  hasCriticalError,
-  getWarnings,
-  type CritiqueResult,
-  type Issue,
-  type DeterministicCheckResult,
+  LINT_RULES,
+  LINT_VERDICT_THRESHOLDS,
+  HARNESS_FORMATS,
+  type HarnessFormat,
+  type PromptIR,
 } from "@prompt-studio/core";
 import {
-  initializePipeline,
-  createPipelineContext,
-  PipelineRunner,
+  compilePrompt,
+  understandPrompt,
+  improvePrompt,
+  exportForHarness,
 } from "@prompt-studio/pipeline";
 import { storage } from "./storage.js";
 
 // ============================================================================
-// MCP Server Setup
+// Types
 // ============================================================================
 
-const server = new Server(
-  {
-    name: "prompt-studio",
-    version: "0.2.0",
-  },
-  {
-    capabilities: {
-      tools: {},
-      resources: {},
-      prompts: {},
-    },
-  },
-);
+export interface StudioTextContent {
+  type: "text";
+  text: string;
+}
 
-// Initialize pipeline on startup
-initializePipeline();
+export interface StudioToolResponse {
+  content: StudioTextContent[];
+  isError?: boolean;
+}
+
+export interface StudioTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  execute: (args: Record<string, unknown>) => Promise<StudioToolResponse>;
+}
+
+export interface StudioResource {
+  uri: string;
+  name: string;
+  description: string;
+  getMimetype: () => string;
+  getContent: () => Promise<string>;
+}
+
+export interface StudioPromptTemplate {
+  name: string;
+  description: string;
+  arguments: Array<{ name: string; description: string; required: boolean }>;
+  getPrompt: (args: Record<string, string>) => string;
+}
 
 // ============================================================================
-// Tool Definitions
+// Helpers
 // ============================================================================
 
-server.setRequestHandler(ListToolsRequestSchema, async () => {
+function jsonResponse(value: unknown): StudioToolResponse {
   return {
-    tools: [
-      {
-        name: "studio_understand",
-        description: `Produce an Intent Ledger from raw input. Input is treated as a hypothesis, extracting what the user did not say. Returns goal, audience, success criteria, constraints, and recommended target. Use when you have rough notes, a vague goal, or a brain dump to turn into a prompt.
+    content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+  };
+}
 
-DO NOT use this tool for: ordinary coding, analysis tasks, or writing creative content directly.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            input: {
-              type: "string",
-              description: "Raw input text or resource link",
-            },
-            mode: {
-              type: "string",
-              enum: ["quick", "guided"],
-              default: "quick",
-              description:
-                "Processing mode - Quick infers defaults, Guided identifies blocking questions",
-            },
-            languageHint: {
-              type: "string",
-              description:
-                "Hint for input language (auto-detected if not provided)",
-            },
-          },
-          required: ["input"],
-        },
-      },
+function errorResponse(error: unknown): StudioToolResponse {
+  return {
+    content: [
       {
-        name: "studio_compile",
-        description: `Compile to a target. Use after understanding to produce the actual prompt text. Recommended for turning an intent into a working prompt.
-
-DO NOT use this tool for: generating marketing copy or creative writing.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            input: {
-              type: "string",
-              description: "Raw input text (if not providing understandingId)",
-            },
-            understandingId: {
-              type: "string",
-              description: "ID of existing understanding ledger",
-            },
-            targetId: {
-              type: "string",
-              description:
-                "Target to compile to (e.g., chat_completion, markdown_prompt)",
-            },
-            mode: {
-              type: "string",
-              enum: ["quick", "guided"],
-              default: "quick",
-              description: "Compilation mode",
-            },
-            maxCycles: {
-              type: "integer",
-              minimum: 1,
-              maximum: 5,
-              default: 2,
-              description: "Maximum refinement cycles",
-            },
-          },
-          required: ["targetId"],
-        },
-      },
-      {
-        name: "studio_critique",
-        description: `Score a prompt against the rubric (10 dimensions) and run deterministic checks. Returns scores, issues with fixes, and validation results. Use to evaluate prompt quality before deployment.
-
-DO NOT use this tool for: evaluating non-prompt content.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            versionId: {
-              type: "string",
-              description: "Prompt version ID to critique",
-            },
-            content: {
-              type: "string",
-              description: "Prompt content to critique",
-            },
-          },
-          required: ["versionId", "content"],
-        },
-      },
-      {
-        name: "studio_refine",
-        description: `Revise a prompt through natural-language feedback or quick actions. Use when the prompt needs adjustment. Quick actions: "shorter", "stricter", "more concrete", "remove assumptions", "make it a system prompt".
-
-DO NOT use this tool for: direct content generation without refinement.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            versionId: {
-              type: "string",
-              description: "Prompt version ID to refine",
-            },
-            content: {
-              type: "string",
-              description: "Current prompt content (from compile result)",
-            },
-            feedback: {
-              type: "string",
-              description: "Feedback or quick action to apply",
-            },
-          },
-          required: ["versionId", "content", "feedback"],
-        },
-      },
-      {
-        name: "studio_decompose",
-        description: `Build a chain or agent specification by splitting a goal into steps. Each step has input/output contracts and quality gates. Use for complex tasks that need multiple steps.
-
-DO NOT use this tool for: simple single-step tasks.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            versionId: {
-              type: "string",
-              description: "Prompt version ID to decompose",
-            },
-            content: {
-              type: "string",
-              description: "Compiled prompt content (from compile result)",
-            },
-            kind: {
-              type: "string",
-              enum: ["chain", "agent"],
-              description: "Type of decomposition",
-            },
-          },
-          required: ["versionId", "content", "kind"],
-        },
-      },
-      {
-        name: "studio_library",
-        description: `Save, get, list, or search prompts in the library. Use for managing your prompt collection and reusability.
-
-DO NOT use this tool for: temporary one-off prompts.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            action: {
-              type: "string",
-              enum: ["list", "get", "save", "search"],
-              description: "Library action to perform",
-            },
-            id: {
-              type: "string",
-              description: "ID for get action",
-            },
-            title: {
-              type: "string",
-              description: "Title for save action",
-            },
-            tags: {
-              type: "array",
-              items: { type: "string" },
-              description: "Tags for save action",
-            },
-            query: {
-              type: "string",
-              description: "Search query",
-            },
-          },
-          required: ["action"],
-        },
-      },
-      {
-        name: "studio_test",
-        description: `Execute a test run for a prompt with style profile application. Records results and metrics for quality validation. Use for systematic prompt testing and benchmarking.
-
-DO NOT use this tool for: direct content generation or creative writing.`,
-        inputSchema: {
-          type: "object",
-          properties: {
-            promptId: {
-              type: "string",
-              description: "ID of existing prompt to test",
-            },
-            content: {
-              type: "string",
-              description: "Prompt content to test (if no promptId provided)",
-            },
-            styleProfileId: {
-              type: "string",
-              description: "Style profile ID to apply during test",
-            },
-            input: {
-              type: "string",
-              description: "Input text to test with",
-            },
-            targetId: {
-              type: "string",
-              description: "Target to compile to",
-            },
-            iterations: {
-              type: "integer",
-              minimum: 1,
-              maximum: 10,
-              default: 1,
-              description: "Number of test iterations",
-            },
-            mode: {
-              type: "string",
-              enum: ["quick", "guided"],
-              default: "quick",
-              description: "Test execution mode",
-            },
-            inputLanguage: {
-              type: "string",
-              default: "en",
-              description: "Input language",
-            },
-            outputLanguage: {
-              type: "string",
-              default: "en",
-              description: "Output language",
-            },
-          },
-          required: ["input"],
-        },
+        type: "text",
+        text: JSON.stringify(
+          { error: error instanceof Error ? error.message : String(error) },
+          null,
+          2,
+        ),
       },
     ],
+    isError: true,
   };
-});
-
-// ============================================================================
-// Helper Functions
-// ============================================================================
-
-function generateId(): string {
-  return `id_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
-function calculateRubricScore(
-  content: string,
-  targetId: string,
-): Record<string, number> {
-  const scores: Record<string, number> = {};
-  const lowerContent = content.toLowerCase();
-
-  // Intent fidelity
-  scores.intent_fidelity =
-    lowerContent.includes("goal") || lowerContent.includes("task") ? 4 : 2;
-
-  // Completeness
-  const hasContext =
-    lowerContent.includes("context") || lowerContent.includes("situation");
-  const hasTask =
-    lowerContent.includes("task") || lowerContent.includes("purpose");
-  scores.completeness = hasContext && hasTask ? 5 : 3;
-
-  // Unambiguity
-  const hasContradiction =
-    (lowerContent.includes("be brief") &&
-      lowerContent.includes("be detailed")) ||
-    (lowerContent.includes("formal") && lowerContent.includes("casual"));
-  scores.unambiguity = hasContradiction ? 1 : 4;
-
-  // Economy
-  const wordCount = content.split(/\s+/).length;
-  const lengthPenalty = Math.min(1, (wordCount - 100) / 100);
-  scores.economy = Math.max(1, 5 - lengthPenalty);
-
-  // Robustness
-  scores.robustness =
-    lowerContent.includes("example") || lowerContent.includes("if") ? 4 : 3;
-
-  // Verifiability
-  scores.verifiability =
-    lowerContent.includes("when") ||
-    lowerContent.includes("success") ||
-    lowerContent.includes("criteria")
-      ? 5
-      : 2;
-
-  // Format clarity
-  scores.format_clarity =
-    lowerContent.includes("output") ||
-    lowerContent.includes("format") ||
-    lowerContent.includes("section")
-      ? 4
-      : 2;
-
-  // Model fit
-  scores.model_fit = wordCount < 500 ? 5 : wordCount < 1000 ? 4 : 3;
-
-  // Honesty
-  scores.honesty =
-    !lowerContent.includes("always") || !lowerContent.includes("never") ? 4 : 2;
-
-  // Safety & stakes
-  scores.safety_stakes =
-    targetId !== "chat_completion" && targetId !== "system_prompt" ? 5 : 4;
-
-  return scores;
-}
-
-function determineVerdict(totalScore: number): "pass" | "revise" | "fail" {
-  if (totalScore >= 40) return "pass";
-  if (totalScore >= 30) return "revise";
-  return "fail";
-}
-
-function generateIssues(
-  scores: Record<string, number>,
-  checkResults: DeterministicCheckResult[],
-  content: string,
-): Issue[] {
-  const issues: Issue[] = [];
-
-  for (const [dimId, score] of Object.entries(scores)) {
-    const dimension = RUBRIC_DIMENSIONS[dimId];
-    if (!dimension) continue;
-
-    if (score <= 2) {
-      issues.push({
-        dimension: dimId,
-        severity: "error",
-        description: `${dimension.name} score is low (${score}/5)`,
-        location: "rubric",
-        fix: `Improve ${dimension.name.toLowerCase()} by ${dimension.description}`,
-        autoFixable: false,
-      });
-    } else if (score <= 3) {
-      issues.push({
-        dimension: dimId,
-        severity: "warning",
-        description: `${dimension.name} could be improved (${score}/5)`,
-        location: "rubric",
-        fix: `Add more detail about ${dimension.description}`,
-        autoFixable: true,
-      });
-    }
+function requireString(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new Error(`Missing required argument: ${key}`);
   }
+  return value;
+}
 
-  for (const check of checkResults) {
-    if (!check.passed && check.details) {
-      issues.push({
-        dimension: "safety_stakes",
-        severity:
-          check.checkId === "unfilled_placeholders" ||
-          check.checkId === "malformed_xml"
-            ? "error"
-            : "warning",
-        description: check.details,
-        location: check.checkId,
-        fix:
-          check.checkId === "unfilled_placeholders"
-            ? "Replace unfilled placeholders with actual content or remove them"
-            : `Review and fix: ${check.details}`,
-        autoFixable: check.checkId !== "contradictory_directives",
-      });
-    }
+function optionalString(
+  args: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = args[key];
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function resolveFormat(value: unknown): HarnessFormat {
+  const format = String(value || "agents_md") as HarnessFormat;
+  if (!HARNESS_FORMATS.some((f) => f.format === format)) {
+    throw new Error(
+      `Unknown harness format "${format}". Use one of: ${HARNESS_FORMATS.map((f) => f.format).join(", ")}`,
+    );
   }
-
-  return issues;
+  return format;
 }
 
 // ============================================================================
-// Tool Calls Handler
+// Tools
 // ============================================================================
 
-interface StudioToolCallRequest {
-  method: "tools/call";
-  params: {
-    name: string;
-    arguments?: Record<string, unknown>;
-    _meta?: Record<string, unknown>;
-  };
-}
-
-server.setRequestHandler(
-  CallToolRequestSchema as typeof import("@modelcontextprotocol/sdk/types").CallToolRequestSchema,
-  async (request: StudioToolCallRequest) => {
-    const args = request.params.arguments || {};
-
-    try {
-      switch (request.params.name) {
-        case "studio_understand": {
-          const userInput = args.input as string;
-          if (!userInput) {
-            throw new Error("Missing required argument: input");
-          }
-          const mode = (args.mode as string) || "quick";
-          const langHint = args.languageHint as string;
-
-          // Redact any secrets
-          const { content: redactedInput, redactionReport } =
-            redactSecrets(userInput);
-
-          // Create initial IR
-          const sourceHash = `input_${Date.now()}`;
-          const ir = createPromptIR(sourceHash, langHint || "en", {
-            id: "chat_completion",
-            version: "1.0.0",
-          });
-
-          // Validate
-          const validation = validatePromptIR(ir);
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    understandingId: `understanding_${Date.now()}`,
-                    goal:
-                      redactedInput.split("\n")[0]?.substring(0, 200) ||
-                      "Extract goal from input",
-                    audience: "User working on the task",
-                    successCriteria: "Clear, measurable outcome",
-                    assumptions: [
-                      {
-                        type: "inferred",
-                        description: "Input language inferred",
-                        source: "system",
-                        confidence: 0.8,
-                        confirmed: true,
-                      },
-                    ],
-                    recommendedTarget: {
-                      id: "chat_completion",
-                      reason:
-                        "Best for turning loose notes into structured prompts",
-                      rationale: "Input appears to be a task prompt request",
-                    },
-                    redactionSummary: getRedactionSummary(redactionReport),
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        case "studio_compile": {
-          const targetId = args.targetId as string;
-          if (!targetId) {
-            throw new Error("Missing required argument: targetId");
-          }
-          const target = getTarget(targetId);
-
-          if (!target) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify(
-                    {
-                      error: `Target "${targetId}" not found`,
-                      availableTargets: listTargetIds(),
-                    },
-                    null,
-                    2,
-                  ),
-                },
-              ],
-            };
-          }
-
-          // Create IR and render
-          const sourceHash =
-            typeof args.input === "string" && args.input
-              ? args.input
-              : (args.understandingId as string | undefined) ||
-                `input_${Date.now()}`;
-
-          const ir = createPromptIR(sourceHash, "en", {
-            id: targetId,
-            version: target.version,
-          });
-
-          // Render using target template
-          const rendered = renderTemplate(target, ir);
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    promptId: `prompt_${Date.now()}`,
-                    version: 1,
-                    target: targetId,
-                    rendered: rendered,
-                    assumptions: [],
-                    provenanceCount: 0,
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        case "studio_critique": {
-          const content = args.content as string;
-          if (!content) {
-            throw new Error("Missing required argument: content");
-          }
-
-          // Run deterministic checks
-          const checkResults = runDeterministicChecks(content);
-
-          // Score against rubric
-          const scores = calculateRubricScore(content, "chat_completion");
-          const totalScore = Object.values(scores).reduce(
-            (sum, s) => sum + s,
-            0,
-          );
-          const verdict = determineVerdict(totalScore);
-
-          // Generate issues
-          const issues = generateIssues(scores, checkResults, content);
-
-          // Check for critical errors
-          const hasErrors = checkResults.some(
-            (r) => r.checkId === "unfilled_placeholders" && !r.passed,
-          );
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    rubricVersion: "1.0.0",
-                    scores,
-                    overallScore: totalScore,
-                    verdict,
-                    hasCriticalError: hasErrors,
-                    deterministic: checkResults,
-                    issues,
-                    createdAt: new Date().toISOString(),
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        case "studio_refine": {
-          const feedback = args.feedback as string;
-          const content = args.content as string;
-          if (!feedback) {
-            throw new Error("Missing required argument: feedback");
-          }
-          if (!content) {
-            throw new Error("Missing required argument: content");
-          }
-
-          // In a full implementation, this would run the refine stage
-          // For now, return a placeholder result
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    newVersionId: `version_${Date.now() + 1}`,
-                    diff: `Applied feedback: "${feedback}"`,
-                    rendered: "Refined prompt content here...",
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        case "studio_decompose": {
-          const kind = args.kind as "chain" | "agent";
-          const content = args.content as string;
-          if (!kind) {
-            throw new Error("Missing required argument: kind");
-          }
-
-          // Return a two-step chain
-          const chain =
-            kind === "chain"
-              ? [
-                  {
-                    step: 1,
-                    name: "Extract Requirements",
-                    description: "Analyze input and identify core requirements",
-                    inputContract: "Raw user input or notes",
-                    outputContract: "Structured list of requirements",
-                    qualityGate: "All key requirements identified",
-                  },
-                  {
-                    step: 2,
-                    name: "Generate Output",
-                    description:
-                      "Create the final deliverable based on requirements",
-                    inputContract: "Structured requirements list",
-                    outputContract: "Final output matching requirements",
-                    qualityGate: "Output matches requirements",
-                  },
-                ]
-              : [];
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    components: chain,
-                    handoffNotes: "Each step validates input before proceeding",
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        case "studio_library": {
-          const action = args.action as string;
-          if (!action) {
-            throw new Error("Missing required argument: action");
-          }
-
-          if (action === "list") {
-            const prompts = await storage.listPrompts();
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify(
-                    {
-                      prompts: prompts.map(
-                        (p: {
-                          id: string;
-                          title?: string;
-                          targetId: string;
-                          tags: Record<string, string | string[]> | undefined;
-                          createdAt: string;
-                        }) => ({
-                          id: p.id,
-                          title: p.title || "Untitled",
-                          target: p.targetId,
-                          tags:
-                            Object.keys(p.tags || {}).length > 0
-                              ? Object.values(p.tags || {})
-                              : [],
-                          createdAt: p.createdAt,
-                        }),
-                      ),
-                    },
-                    null,
-                    2,
-                  ),
-                },
-              ],
-            };
-          }
-
-          if (action === "get" && args.id) {
-            const prompt = await storage.getPrompt(args.id as string);
-            if (!prompt) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: JSON.stringify(
-                      { error: "Prompt not found" },
-                      null,
-                      2,
-                    ),
-                  },
-                ],
-              };
-            }
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify(prompt, null, 2),
-                },
-              ],
-            };
-          }
-
-          if (action === "save" && args.title) {
-            const id = await storage.createPrompt({
-              id: generateId(),
-              content: args.title as string, // Store title as content
-              contentHash: "",
-              targetId: (args.targetId as string) || "chat_completion",
-              outputLanguage: "en",
-              tags: args.tags
-                ? (args.tags as string[]).reduce(
-                    (acc, tag, idx) => {
-                      acc[`tag_${idx}`] = tag;
-                      return acc;
-                    },
-                    {} as Record<string, string | string[]>,
-                  )
-                : {},
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              version: 1,
-            });
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify(
-                    { message: "Prompt saved", id },
-                    null,
-                    2,
-                  ),
-                },
-              ],
-            };
-          }
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  { message: "Library operation completed" },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        case "studio_test": {
-          const input = args.input as string;
-          if (!input) {
-            throw new Error("Missing required argument: input");
-          }
-
-          const promptId =
-            (args.promptId as string) || `test_prompt_${Date.now()}`;
-          const styleProfileId = args.styleProfileId as string;
-          const targetId = (args.targetId as string) || "generic";
-          const iterations = (args.iterations as number) || 1;
-          const mode = (args.mode as "quick" | "guided") || "quick";
-          const inputLang = (args.inputLanguage as string) || "en";
-          const outputLang = (args.outputLanguage as string) || "en";
-
-          const now = new Date().toISOString();
-          const testRunId = `test_run_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-          // Create test run entity
-          const testRunEntity = {
-            id: testRunId,
-            promptId,
-            styleProfileId,
-            input,
-            status: "pending" as const,
-            inputLanguage: inputLang,
-            outputLanguage: outputLang,
-            targetId,
-            mode,
-            iterations,
-            createdAt: now,
-          };
-
-          // Create test run in storage
-          await storage.createTestRun(testRunEntity);
-
-          // Update status to running
-          await storage.updateTestRun(testRunId, {
-            status: "running",
-            startedAt: now,
-          });
-
-          // Get style profile if provided (default fallback)
-          let styleProfile = null;
-          if (styleProfileId) {
-            const profile = await storage.getActiveStyleProfile("mcp_user");
-            styleProfile = profile;
-          }
-
-          // Run test execution simulation
-          const results = [];
-          let currentIteration = 1;
-
-          for (let i = 0; i < iterations; i++) {
-            try {
-              // Create IR for compilation
-              const ir = {
-                schemaVersion: "1.0.0",
-                id: promptId,
-                sourceHash: `test_${Date.now()}_${i}`,
-                outputLanguage: outputLang,
-                intent: {
-                  goal:
-                    input.substring(0, 100) + (input.length > 100 ? "..." : ""),
-                  audience: inputLang === "en" ? "User" : "Target user",
-                  successCriteria: "Clear, actionable output",
-                  constraints: [],
-                  preferences: [],
-                  nonGoals: [],
-                  knownUnknowns: [],
-                  contradictions: [],
-                  failureModes: [],
-                },
-                target: { id: targetId, version: "1.0.0" },
-                tags: {
-                  testRun: testRunId,
-                  iteration: i.toString(),
-                  styleProfile: styleProfileId || "default",
-                },
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-              };
-
-              results.push({
-                iteration: i + 1,
-                promptId,
-                ir,
-                compiledAt: new Date().toISOString(),
-                styleApplied: !!styleProfile,
-                targetId,
-                outputLanguage: outputLang,
-                status: "success",
-              });
-            } catch (iterationError) {
-              results.push({
-                iteration: i + 1,
-                error:
-                  iterationError instanceof Error
-                    ? iterationError.message
-                    : String(iterationError),
-                status: "failed",
-              });
-            }
-          }
-
-          // Mark as completed
-          await storage.updateTestRun(testRunId, {
-            status: "completed",
-            completedAt: new Date().toISOString(),
-            output: results,
-            currentIteration: iterations,
-          });
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify(
-                  {
-                    testRunId,
-                    promptId,
-                    iterations,
-                    completedIterations: iterations,
-                    status: "completed",
-                    results,
-                    traceId: testRunId,
-                    createdAt: now,
-                    completedAt: new Date().toISOString(),
-                  },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        }
-
-        default:
-          throw new Error(`Unknown tool: ${request.params.name}`);
-      }
-    } catch (error) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                error: error instanceof Error ? error.message : String(error),
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
-    }
-  },
-);
-
-// Template renderer helper
-function renderTemplate(
-  target: { id: string; template: string },
-  ir: unknown,
-): string {
-  const variables: Record<string, string> = {
-    context: "User context",
-    task: "Task description",
-    constraints_section: "",
-    output_format: "Output format",
-    success_criteria: "Success criteria",
-    goal: "Goal statement",
-    audience: "Target audience",
-  };
-
-  let result = target.template;
-  for (const [key, value] of Object.entries(variables)) {
-    const pattern = new RegExp(`\\{\\{${key}}\\}\\}`, "g");
-    result = result.replace(pattern, value);
-  }
-
-  return result.trim();
-}
-
-// ============================================================================
-// Resource Handlers
-// ============================================================================
-
-server.setRequestHandler(ListResourcesRequestSchema, async () => {
-  return {
-    resources: [
-      {
-        uri: "prompt-studio://targets",
-        name: "Target Catalog",
-        mimeType: "application/json",
-      },
-      {
-        uri: "prompt-studio://rubric",
-        name: "Rubric Definition",
-        mimeType: "application/json",
-      },
-      {
-        uri: "prompt-studio://templates/turn-notes-into-prompt",
-        name: "Turn Notes Into Prompt Template",
-        mimeType: "text/plain",
-      },
-      {
-        uri: "prompt-studio://templates/conversation-to-project-instructions",
-        name: "Conversation to Project Instructions Template",
-        mimeType: "text/plain",
-      },
-      {
-        uri: "prompt-studio://templates/improve-this-prompt",
-        name: "Improve This Prompt Template",
-        mimeType: "text/plain",
-      },
-    ],
-  };
-});
-
-server.setRequestHandler(
-  ReadResourceRequestSchema as typeof import("@modelcontextprotocol/sdk/types").ReadResourceRequestSchema,
-  async (request) => {
-    const { uri } = request.params;
-
-    if (uri === "prompt-studio://targets") {
-      return {
-        contents: [
-          {
-            uri,
-            mimeType: "application/json",
-            text: JSON.stringify(getAllTargets(), null, 2),
-          },
-        ],
-      };
-    }
-
-    if (uri === "prompt-studio://rubric") {
-      return {
-        contents: [
-          {
-            uri,
-            mimeType: "application/json",
-            text: JSON.stringify(
-              {
-                version: "1.0.0",
-                dimensions: RUBRIC_DIMENSIONS,
-                maxScore: RUBRIC_MAX_SCORE,
-                thresholds: {
-                  pass: 40,
-                  revise: 30,
-                  fail: 0,
-                },
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
-    }
-
-    // ==========================================================================
-    // MCP Prompt Template Resources
-    // ==========================================================================
-
-    if (uri === "prompt-studio://templates/turn-notes-into-prompt") {
-      return {
-        contents: [
-          {
-            uri,
-            mimeType: "text/plain",
-            text: `# Turn Raw Notes Into a Prompt
-
-## Instructions
-Use studio_understand to analyze raw notes, brain dumps, or rough ideas and turn them into structured prompt intent.
-
-## Template Prompt
-Convert the following notes into a well-structured prompt with:
-1. Clear goal/objective
-2. Defined audience
-3. Success criteria
-4. Constraints and preferences
-5. Known gaps and assumptions
-
-Input notes: {notes}
-
-Output format: JSON with keys: goal, audience, successCriteria, constraints[], preferences[], gaps[], assumptions[]
-
-## Usage
-Call studio_understand with this template as the input to generate an Intent Ledger.`,
-          },
-        ],
-      };
-    }
-
-    if (
-      uri === "prompt-studio://templates/conversation-to-project-instructions"
-    ) {
-      return {
-        contents: [
-          {
-            uri,
-            mimeType: "text/plain",
-            text: `# Convert Team Conversation to Project Instructions
-
-## Instructions
-Use when you have a team conversation or meeting transcript and need to extract persistent project context.
-
-## Template Prompt
-Extract the key project information from this conversation and format it as Claude Project Instructions:
-
-Conversation:
-{conversation}
-
-The output should include:
-- Project name (derived from context)
-- Project context (what is being built and why)
-- Conventions (coding standards, patterns, tools)
-- Session conventions (current state, blockers, next steps)
-
-Format as Markdown with sections: # Project, ## Context, ## Conventions, ## Session Conventions
-
-## Usage
-Call studio_understand with this template, then use studio_compile targeting "project_instructions" to generate the final output.`,
-          },
-        ],
-      };
-    }
-
-    if (uri === "prompt-studio://templates/improve-this-prompt") {
-      return {
-        contents: [
-          {
-            uri,
-            mimeType: "text/plain",
-            text: `# Improve This Prompt
-
-## Instructions
-Use when you have an existing prompt that needs refinement or enhancement.
-
-## Template Prompt
-Analyze the following prompt and suggest improvements in these areas:
-1. Clarity - make instructions more explicit
-2. Completeness - add any missing context or constraints
-3. Structure - improve organization and flow
-4. Specificity - add concrete examples or formats
-5. Robustness - reduce ambiguity and conflicting directives
-
-Current prompt:
-{prompt}
-
-Return a JSON object with:
-- originalScore: number (1-5)
-- suggestedChanges: array of specific improvement suggestions
-- improvedPrompt: the refined version
-- reasoning: why each change was made
-
-## Usage
-Call studio_understand to analyze the prompt, then use studio_refine with the feedback to generate an improved version.`,
-          },
-        ],
-      };
-    }
-
-    throw new Error(`Resource not found: ${uri}`);
-  },
-);
-
-// ============================================================================
-// Main Entry Point
-// ============================================================================
-
-const isMainEntry =
-  typeof require !== "undefined" &&
-  (require.main === module || (process.argv[1] || "").includes("index.js"));
-
-if (isMainEntry) {
-  const transport = new StdioServerTransport();
-  server.connect(transport).catch(console.error);
-}
-
-// ============================================================================
-// Exported Definitions for Testing
-// ============================================================================
-
-/**
- * Studio Tools - 7 tools (6 core + studio_test)
- * Each tool includes name, description, inputSchema, and execute function
- */
-export const STUDIO_TOOLS = [
+export const STUDIO_TOOLS: StudioTool[] = [
   {
     name: "studio_understand",
-    description: `Produce an Intent Ledger from raw input. Input is treated as a hypothesis, extracting what the user did not say. Returns goal, audience, success criteria, constraints, and recommended target. Use when you have rough notes, a vague goal, or a brain dump to turn into a prompt.
-
-DO NOT use this tool for: ordinary coding, analysis tasks, or writing creative content directly.`,
+    description:
+      "Extract an Intent Ledger from rough notes: goal, audience, success criteria, constraints, gaps, and blocking questions. Deterministic, no model call. Use before compiling when the request is vague.",
     inputSchema: {
       type: "object",
       properties: {
-        input: {
-          type: "string",
-          description: "Raw input text or resource link",
-        },
+        input: { type: "string", description: "Raw notes or task description" },
         mode: {
           type: "string",
           enum: ["quick", "guided"],
           default: "quick",
-          description:
-            "Processing mode - Quick infers defaults, Guided identifies blocking questions",
+          description: "Guided surfaces blocking questions",
         },
         languageHint: {
           type: "string",
-          description:
-            "Hint for input language (auto-detected if not provided)",
+          description: "Input language hint (auto-detected when omitted)",
         },
         outputLanguage: {
           type: "string",
           default: "en",
-          description: "Output language for the understanding ledger",
+          description: "Language of the ledger fields",
         },
       },
       required: ["input"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const result = await understandPrompt(requireString(args, "input"), {
+        mode: (optionalString(args, "mode") as "quick" | "guided") || "quick",
+        inputLanguage: optionalString(args, "languageHint"),
+        outputLanguage: optionalString(args, "outputLanguage"),
+      });
+      return jsonResponse({
+        understandingId: result.ir.id,
+        goal: result.ir.intent.goal,
+        audience: result.ir.intent.audience,
+        successCriteria: result.ir.intent.successCriteria,
+        constraints: result.ir.intent.constraints.map((c) => c.description),
+        gaps: result.ir.intent.knownUnknowns.map((g) => ({
+          description: g.description,
+          blocking: g.blocking,
+          defaultValue: g.defaultValue,
+        })),
+        assumptions: result.assumptions,
+        recommendedTarget: result.recommendedTarget,
+        questions: result.questions,
+        inputLanguage: result.inputLanguage,
+        durationMs: result.durationMs,
+      });
+    },
   },
   {
     name: "studio_compile",
-    description: `Compile to a target. Use after understanding to produce the actual prompt text. Recommended for turning an intent into a working prompt.
-
-DO NOT use this tool for: generating marketing copy or creative writing.`,
+    description:
+      "Compile plain language into a finished prompt for a target. The output contains the user's own content, never template placeholders. Deterministic, no model call.",
     inputSchema: {
       type: "object",
       properties: {
-        input: {
-          type: "string",
-          description: "Raw input text (if not providing understandingId)",
-        },
-        understandingId: {
-          type: "string",
-          description: "ID of existing understanding ledger",
+        input: { type: "string", description: "Raw notes or task description" },
+        target: {
+          type: "object",
+          description: "Target reference ({ id, version })",
+          properties: {
+            id: { type: "string" },
+            version: { type: "string" },
+          },
         },
         targetId: {
           type: "string",
-          description:
-            "Target to compile to (e.g., chat_completion, markdown_prompt)",
-        },
-        target: {
-          type: "object",
-          description: "Target object with id and version",
+          description: `Target id. One of: ${listTargetIds().join(", ")}`,
         },
         mode: {
           type: "string",
           enum: ["quick", "guided"],
           default: "quick",
-          description: "Compilation mode",
         },
         maxCycles: {
           type: "integer",
@@ -1276,187 +217,380 @@ DO NOT use this tool for: generating marketing copy or creative writing.`,
           default: 2,
           description: "Maximum refinement cycles",
         },
+        outputLanguage: { type: "string" },
       },
       required: ["targetId"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const input = requireString(args, "input");
+      const target = args.target as { id?: string } | undefined;
+      const targetId =
+        optionalString(args, "targetId") || target?.id || "chat_completion";
+      const result = await compilePrompt(input, {
+        targetId,
+        mode: (optionalString(args, "mode") as "quick" | "guided") || "quick",
+        outputLanguage: optionalString(args, "outputLanguage"),
+      });
+      return jsonResponse({
+        promptId: result.ir.id,
+        target: result.target,
+        rendered: result.rendered,
+        intent: {
+          goal: result.ir.intent.goal,
+          audience: result.ir.intent.audience,
+          successCriteria: result.ir.intent.successCriteria,
+          constraints: result.ir.intent.constraints.map((c) => c.description),
+        },
+        lint: {
+          score: result.lint.score,
+          verdict: result.lint.verdict,
+          summary: result.lint.summary,
+        },
+        questions: result.questions,
+        durationMs: result.durationMs,
+      });
+    },
   },
   {
     name: "studio_critique",
-    description: `Score a prompt against the rubric (10 dimensions) and run deterministic checks. Returns scores, issues with fixes, and validation results. Use to evaluate prompt quality before deployment.
-
-DO NOT use this tool for: evaluating non-prompt content.`,
+    description:
+      "Inspect a prompt's structure: which elements are present or missing, with a fix for each. This is a deterministic structural report, not a model-graded quality score.",
     inputSchema: {
       type: "object",
       properties: {
-        versionId: {
-          type: "string",
-          description: "Prompt version ID to critique",
-        },
-        content: {
-          type: "string",
-          description: "Prompt content to critique",
-        },
+        content: { type: "string", description: "Prompt text to inspect" },
+        versionId: { type: "string", description: "Optional prompt version id" },
+        maxWords: { type: "integer", description: "Economy word limit" },
       },
-      required: ["versionId", "content"],
+      required: ["content"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const content = requireString(args, "content");
+      const lint = lintPrompt(content, {
+        maxWords:
+          typeof args.maxWords === "number" ? args.maxWords : undefined,
+      });
+      return jsonResponse({
+        versionId: optionalString(args, "versionId"),
+        mode: "deterministic_structural",
+        score: lint.score,
+        verdict: lint.verdict,
+        hasCriticalError: lint.hasCriticalError,
+        dimensions: lint.dimensions,
+        issues: lint.issues,
+        deterministic: lint.deterministic,
+        wordCount: lint.wordCount,
+        summary: lint.summary,
+      });
+    },
   },
   {
     name: "studio_refine",
-    description: `Revise a prompt through natural-language feedback or quick actions. Use when the prompt needs adjustment. Quick actions: "shorter", "stricter", "more concrete", "remove assumptions", "make it a system prompt".
-
-DO NOT use this tool for: direct content generation without refinement.`,
+    description:
+      "Revise a prompt with natural-language feedback or a quick action (shorter, stricter, more concrete). Returns the rewritten prompt plus the structural score before and after.",
     inputSchema: {
       type: "object",
       properties: {
-        versionId: {
-          type: "string",
-          description: "Prompt version ID to refine",
-        },
-        content: {
-          type: "string",
-          description: "Current prompt content (from compile result)",
-        },
-        feedback: {
-          type: "string",
-          description: "Feedback or quick action to apply",
-        },
+        content: { type: "string", description: "Current prompt text" },
+        feedback: { type: "string", description: "Feedback or quick action" },
+        versionId: { type: "string", description: "Optional version id" },
+        targetId: { type: "string", description: "Target to recompile to" },
       },
-      required: ["versionId", "content", "feedback"],
+      required: ["content", "feedback"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const content = requireString(args, "content");
+      const feedback = requireString(args, "feedback");
+      const result = await improvePrompt(content, feedback, {
+        targetId: optionalString(args, "targetId"),
+      });
+      return jsonResponse({
+        versionId: optionalString(args, "versionId"),
+        newVersionId: result.ir.id,
+        feedback,
+        changed: result.before !== result.after,
+        rendered: result.after,
+        before: result.before,
+        scoreBefore: result.scoreBefore,
+        scoreAfter: result.scoreAfter,
+        lint: {
+          score: result.lint.score,
+          verdict: result.lint.verdict,
+          summary: result.lint.summary,
+        },
+      });
+    },
   },
   {
     name: "studio_decompose",
-    description: `Build a chain or agent specification by splitting a goal into steps. Each step has input/output contracts and quality gates. Use for complex tasks that need multiple steps.
-
-DO NOT use this tool for: simple single-step tasks.`,
+    description:
+      "Split a prompt into ordered steps with input/output contracts and quality gates. Deterministic extraction from the prompt's own structure.",
     inputSchema: {
       type: "object",
       properties: {
-        versionId: {
-          type: "string",
-          description: "Prompt version ID to decompose",
-        },
-        content: {
-          type: "string",
-          description: "Compiled prompt content (from compile result)",
-        },
+        content: { type: "string", description: "Compiled prompt text" },
         kind: {
           type: "string",
           enum: ["chain", "agent"],
-          description: "Type of decomposition",
+          default: "chain",
+          description: "Decomposition kind",
         },
       },
-      required: ["versionId", "content", "kind"],
+      required: ["content"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const content = requireString(args, "content");
+      const decomposition = decomposePrompt(content);
+      return jsonResponse({
+        kind: optionalString(args, "kind") || "chain",
+        ...decomposition,
+      });
+    },
   },
   {
     name: "studio_library",
-    description: `Save, get, list, or search prompts in the library. Use for managing your prompt collection and reusability.
-
-DO NOT use this tool for: temporary one-off prompts.`,
+    description:
+      "Save, get, list, or search prompts in the local library. Stored on the user's machine.",
     inputSchema: {
       type: "object",
       properties: {
         action: {
           type: "string",
           enum: ["list", "get", "save", "search"],
-          description: "Library action to perform",
         },
-        id: {
-          type: "string",
-          description: "ID for get action",
-        },
-        title: {
-          type: "string",
-          description: "Title for save action",
-        },
-        tags: {
-          type: "array",
-          items: { type: "string" },
-          description: "Tags for save action",
-        },
-        query: {
-          type: "string",
-          description: "Search query",
-        },
+        id: { type: "string" },
+        title: { type: "string" },
+        content: { type: "string", description: "Prompt text to save" },
+        targetId: { type: "string" },
+        tags: { type: "array", items: { type: "string" } },
+        query: { type: "string" },
       },
       required: ["action"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const action = requireString(args, "action");
+      const tagRecord = (raw: unknown): Record<string, string | string[]> => {
+        if (!Array.isArray(raw)) return {};
+        const acc: Record<string, string | string[]> = {};
+        raw.forEach((tag, index) => {
+          acc[`tag_${index}`] = String(tag);
+        });
+        return acc;
+      };
+
+      if (action === "list" || action === "search") {
+        const prompts = await storage.listPrompts();
+        const query = optionalString(args, "query")?.toLowerCase();
+        const filtered = query
+          ? prompts.filter((p) =>
+              JSON.stringify(p).toLowerCase().includes(query),
+            )
+          : prompts;
+        return jsonResponse({
+          prompts: filtered.map((p) => ({
+            id: p.id,
+            target: p.targetId,
+            tags: Object.values(p.tags || {}),
+            createdAt: p.createdAt,
+          })),
+        });
+      }
+
+      if (action === "get") {
+        const id = requireString(args, "id");
+        const prompt = await storage.getPrompt(id);
+        if (!prompt) {
+          return jsonResponse({ error: "Prompt not found", id });
+        }
+        return jsonResponse(prompt);
+      }
+
+      if (action === "save") {
+        const content = requireString(args, "content");
+        const id = `prompt_${Date.now()}`;
+        const now = new Date().toISOString();
+        await storage.createPrompt({
+          id,
+          content,
+          contentHash: "",
+          targetId: optionalString(args, "targetId") || "chat_completion",
+          outputLanguage: "en",
+          tags: {
+            ...tagRecord(args.tags),
+            title: optionalString(args, "title") || "Untitled",
+          },
+          createdAt: now,
+          updatedAt: now,
+          version: 1,
+        });
+        return jsonResponse({ message: "Prompt saved", id });
+      }
+
+      throw new Error(`Unknown library action: ${action}`);
+    },
   },
   {
     name: "studio_test",
-    description: `Execute a test run for a prompt with style profile application. Records results and metrics for quality validation. Use for systematic prompt testing and benchmarking.
-
-DO NOT use this tool for: direct content generation or creative writing.`,
+    description:
+      "Dry-run compilation check: compiles the input N times and reports whether it compiled and its structural score. It does not execute a model, and it never reports a success it did not observe.",
     inputSchema: {
       type: "object",
       properties: {
-        promptId: {
-          type: "string",
-          description: "ID of existing prompt to test",
-        },
-        content: {
-          type: "string",
-          description: "Prompt content to test (if no promptId provided)",
-        },
-        styleProfileId: {
-          type: "string",
-          description: "Style profile ID to apply during test",
-        },
-        input: {
-          type: "string",
-          description: "Input text to test with",
-        },
-        targetId: {
-          type: "string",
-          description: "Target to compile to",
-        },
+        input: { type: "string", description: "Input text to compile" },
+        content: { type: "string", description: "Existing prompt to inspect" },
+        promptId: { type: "string" },
+        targetId: { type: "string" },
         iterations: {
           type: "integer",
           minimum: 1,
           maximum: 10,
           default: 1,
-          description: "Number of test iterations",
         },
+        mode: { type: "string", enum: ["quick", "guided"], default: "quick" },
+        inputLanguage: { type: "string" },
+        outputLanguage: { type: "string" },
       },
-      required: [],
+      required: ["input"],
     },
-    execute: async () => ({ content: [{ type: "text", text: "" }] }),
+    execute: async (args) => {
+      const input = requireString(args, "input");
+      const iterations = Math.min(
+        Math.max(Number(args.iterations) || 1, 1),
+        10,
+      );
+      const created = new Date().toISOString();
+      const testRunId = `test_run_${Date.now()}`;
+      const results: Array<Record<string, unknown>> = [];
+      let failures = 0;
+      let lastScore = 0;
+
+      for (let i = 0; i < iterations; i += 1) {
+        try {
+          const compiled = await compilePrompt(input, {
+            targetId: optionalString(args, "targetId"),
+            inputLanguage: optionalString(args, "inputLanguage"),
+            outputLanguage: optionalString(args, "outputLanguage"),
+            mode:
+              (optionalString(args, "mode") as "quick" | "guided") || "quick",
+          });
+          lastScore = compiled.lint.score;
+          results.push({
+            iteration: i + 1,
+            status: "compiled",
+            promptId: compiled.ir.id,
+            targetId: compiled.target.id,
+            lintScore: compiled.lint.score,
+            durationMs: compiled.durationMs,
+          });
+        } catch (error) {
+          failures += 1;
+          results.push({
+            iteration: i + 1,
+            status: "failed",
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+
+      return jsonResponse({
+        testRunId,
+        promptId: optionalString(args, "promptId") || testRunId,
+        iterations,
+        completedIterations: iterations - failures,
+        status: failures === 0 ? "completed" : "failed",
+        mode: "compile_dry_run",
+        lintScore: lastScore,
+        results,
+        createdAt: created,
+        completedAt: new Date().toISOString(),
+      });
+    },
+  },
+  {
+    name: "studio_lint",
+    description:
+      "Fast structural lint for any prompt text: weighted score, missing elements, and a fix for each. Use it as a pre-flight check before sending a prompt.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content: { type: "string", description: "Prompt text to lint" },
+        maxWords: { type: "integer" },
+      },
+      required: ["content"],
+    },
+    execute: async (args) => {
+      const lint = lintPrompt(requireString(args, "content"), {
+        maxWords:
+          typeof args.maxWords === "number" ? args.maxWords : undefined,
+      });
+      return jsonResponse(lint);
+    },
+  },
+  {
+    name: "studio_export",
+    description:
+      "Compile plain language and emit the file the harness actually reads: CLAUDE.md, AGENTS.md, a Cursor rule, SKILL.md, an OpenCode agent, or an MCP tool definition.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        input: { type: "string", description: "Raw notes or task description" },
+        format: {
+          type: "string",
+          enum: HARNESS_FORMATS.map((f) => f.format),
+          default: "agents_md",
+        },
+        targetId: { type: "string" },
+        outputLanguage: { type: "string" },
+      },
+      required: ["input"],
+    },
+    execute: async (args) => {
+      const compiled = await compilePrompt(requireString(args, "input"), {
+        targetId: optionalString(args, "targetId"),
+        outputLanguage: optionalString(args, "outputLanguage"),
+      });
+      const artifact = exportForHarness(compiled.ir, resolveFormat(args.format));
+      return jsonResponse({
+        ...artifact,
+        lintScore: compiled.lint.score,
+        target: compiled.target,
+      });
+    },
   },
 ];
 
-/**
- * Studio Resources - 3 core resources
- */
-export const STUDIO_RESOURCES = [
+// ============================================================================
+// Resources
+// ============================================================================
+
+export const STUDIO_RESOURCES: StudioResource[] = [
   {
     uri: "mcp://studio/targets",
     name: "Target Catalog",
-    description: "List of all available compilation targets",
+    description: "Available output targets with their constraints",
     getMimetype: () => "application/json",
     getContent: async () => JSON.stringify(getAllTargets(), null, 2),
   },
   {
     uri: "mcp://studio/rubric",
-    name: "Rubric Definition",
-    description: "Prompt quality rubric with 10 dimensions",
+    name: "Structural Rubric",
+    description: "Structural dimensions, lint rules, and verdict thresholds",
     getMimetype: () => "application/json",
     getContent: async () =>
       JSON.stringify(
         {
-          version: "1.0.0",
+          rubricVersion: "1.0.0",
           dimensions: RUBRIC_DIMENSIONS,
           maxScore: RUBRIC_MAX_SCORE,
-          thresholds: {
-            pass: 40,
-            revise: 30,
-            fail: 0,
-          },
+          lintRules: LINT_RULES.map((rule) => ({
+            id: rule.id,
+            label: rule.label,
+            weight: rule.weight,
+            severity: rule.severity,
+            fix: rule.fix,
+          })),
+          lintThresholds: LINT_VERDICT_THRESHOLDS,
+          mode: "deterministic_structural",
         },
         null,
         2,
@@ -1465,78 +599,191 @@ export const STUDIO_RESOURCES = [
   {
     uri: "mcp://studio/prompts",
     name: "Prompt Library",
-    description: "Access to the prompt library",
+    description: "Prompts saved in the local library",
     getMimetype: () => "application/json",
-    getContent: async () => JSON.stringify({}),
+    getContent: async () => {
+      const prompts = await storage.listPrompts();
+      return JSON.stringify({ prompts }, null, 2);
+    },
   },
 ];
 
-/**
- * Studio Prompt Templates - 3 templates
- */
-export const STUDIO_PROMPTS = [
+// ============================================================================
+// Prompt templates
+// ============================================================================
+
+export const STUDIO_PROMPTS: StudioPromptTemplate[] = [
   {
     name: "turn-notes-into-prompt",
-    description: "Turn raw notes into a structured prompt",
+    description: "Turn rough notes into a structured prompt",
     arguments: [
-      { name: "notes", description: "Raw notes to convert", required: true },
+      { name: "notes", description: "Raw notes", required: true },
+      { name: "target", description: "Target id", required: false },
     ],
-    getPrompt: async ({ notes }: { notes: string }) => ({
-      description: "Turn raw notes into a prompt",
-      messages: [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: `Convert the following notes into a well-structured prompt:\n\n${notes}`,
-          },
-        },
-      ],
-    }),
+    getPrompt: (args) =>
+      [
+        "Use studio_compile on the notes below.",
+        `Target: ${args.target || "chat_completion"}`,
+        "",
+        "Notes:",
+        args.notes || "",
+        "",
+        "Return the rendered prompt and the lint summary. Do not summarise the notes.",
+      ].join("\n"),
   },
   {
     name: "conversation-to-project-instructions",
-    description: "Convert team conversation to project instructions",
+    description: "Turn a team conversation into project instructions",
     arguments: [
-      {
-        name: "conversation",
-        description: "Conversation transcript",
-        required: true,
-      },
+      { name: "conversation", description: "Conversation text", required: true },
     ],
-    getPrompt: async ({ conversation }: { conversation: string }) => ({
-      description: "Convert conversation to project instructions",
-      messages: [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: `Extract project information from this conversation:\n\n${conversation}`,
-          },
-        },
-      ],
-    }),
+    getPrompt: (args) =>
+      [
+        "Extract persistent project context from the conversation below.",
+        "Sections: Context, Stack, Conventions, Session state.",
+        "",
+        args.conversation || "",
+      ].join("\n"),
   },
   {
     name: "improve-this-prompt",
-    description: "Analyze and improve an existing prompt",
+    description: "Inspect an existing prompt and improve it",
     arguments: [
-      { name: "prompt", description: "Prompt to improve", required: true },
+      { name: "prompt", description: "Existing prompt", required: true },
+      { name: "feedback", description: "Feedback", required: false },
     ],
-    getPrompt: async ({ prompt }: { prompt: string }) => ({
-      description: "Improve this prompt",
-      messages: [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: `Analyze and improve this prompt:\n\n${prompt}`,
-          },
-        },
-      ],
-    }),
+    getPrompt: (args) =>
+      [
+        "1. Call studio_lint on the prompt below.",
+        "2. Call studio_refine with the feedback.",
+        "3. Report the score before and after.",
+        "",
+        "Prompt:",
+        args.prompt || "",
+        "",
+        `Feedback: ${args.feedback || "make it more specific"}`,
+      ].join("\n"),
   },
 ];
 
-export type StudioTool = (typeof STUDIO_TOOLS)[number];
-export type StudioResource = (typeof STUDIO_RESOURCES)[number];
+// ============================================================================
+// Server
+// ============================================================================
+
+const server = new Server(
+  { name: "prompt-studio", version: "0.2.0" },
+  { capabilities: { tools: {}, resources: {}, prompts: {} } },
+);
+
+server.setRequestHandler(ListToolsRequestSchema as never, (async () => ({
+  tools: STUDIO_TOOLS.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+  })),
+})) as never);
+
+server.setRequestHandler(CallToolRequestSchema as never, (async (request: {
+  params: { name: string; arguments?: Record<string, unknown> };
+}) => {
+  const tool = STUDIO_TOOLS.find((t) => t.name === request.params.name);
+  if (!tool) {
+    return errorResponse(new Error(`Unknown tool: ${request.params.name}`));
+  }
+  try {
+    return await tool.execute(request.params.arguments || {});
+  } catch (error) {
+    return errorResponse(error);
+  }
+}) as never);
+
+server.setRequestHandler(ListResourcesRequestSchema as never, (async () => ({
+  resources: STUDIO_RESOURCES.map((resource) => ({
+    uri: resource.uri,
+    name: resource.name,
+    description: resource.description,
+    mimeType: resource.getMimetype(),
+  })),
+})) as never);
+
+server.setRequestHandler(ReadResourceRequestSchema as never, (async (request: {
+  params: { uri: string };
+}) => {
+  const resource = STUDIO_RESOURCES.find(
+    (r) => r.uri === request.params.uri,
+  );
+  if (!resource) {
+    throw new Error(`Resource not found: ${request.params.uri}`);
+  }
+  return {
+    contents: [
+      {
+        uri: resource.uri,
+        mimeType: resource.getMimetype(),
+        text: await resource.getContent(),
+      },
+    ],
+  };
+}) as never);
+
+server.setRequestHandler(ListPromptsRequestSchema as never, (async () => ({
+  prompts: STUDIO_PROMPTS.map((prompt) => ({
+    name: prompt.name,
+    description: prompt.description,
+    arguments: prompt.arguments,
+  })),
+})) as never);
+
+server.setRequestHandler(GetPromptRequestSchema as never, (async (request: {
+  params: { name: string; arguments?: Record<string, string> };
+}) => {
+  const prompt = STUDIO_PROMPTS.find((p) => p.name === request.params.name);
+  if (!prompt) {
+    throw new Error(`Prompt not found: ${request.params.name}`);
+  }
+  return {
+    description: prompt.description,
+    messages: [
+      {
+        role: "user",
+        content: {
+          type: "text",
+          text: prompt.getPrompt(request.params.arguments || {}),
+        },
+      },
+    ],
+  };
+}) as never);
+
+// ============================================================================
+// Entry point
+// ============================================================================
+
+const entry = process.argv[1] || "";
+const isMainEntry = entry.endsWith("index.js") || entry.endsWith("index.ts");
+
+if (isMainEntry) {
+  const transport = new StdioServerTransport();
+  server.connect(transport).catch((error) => {
+    process.stderr.write(`prompt-studio MCP failed to start: ${String(error)}\n`);
+    process.exitCode = 1;
+  });
+}
+
+/** Execute a tool by name (used by the skill package and by tests). */
+export async function executeStudioTool(
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<StudioToolResponse> {
+  const tool = STUDIO_TOOLS.find((t) => t.name === name);
+  if (!tool) {
+    return errorResponse(new Error(`Unknown tool: ${name}`));
+  }
+  try {
+    return await tool.execute(args);
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export { server };

@@ -12,6 +12,7 @@ import { randomUUID } from "crypto";
 import {
   initializePipeline,
   createPipelineContext,
+  refineIR,
 } from "@prompt-studio/pipeline";
 import { PipelineRunner } from "@prompt-studio/pipeline";
 import type { PipelineConfig } from "@prompt-studio/pipeline";
@@ -23,10 +24,19 @@ import type {
   Gap,
   Contradiction,
 } from "@prompt-studio/core";
-import { exportPrompt } from "@prompt-studio/core";
+import { exportPrompt, lintPrompt } from "@prompt-studio/core";
 import { VersionControlService } from "./version-control.js";
 
-const SUPPORTED_LANGUAGES = ["en", "es", "fr", "de", "zh", "ja", "ko"] as const;
+const SUPPORTED_LANGUAGES = [
+  "en",
+  "ar",
+  "es",
+  "fr",
+  "de",
+  "zh",
+  "ja",
+  "ko",
+] as const;
 
 // Version control service instance
 const versionControlService = VersionControlService.getInstance();
@@ -572,22 +582,22 @@ async function createPipeline(
     modelRouting: {
       understand: {
         provider: "anthropic",
-        model: "claude-3-5-sonnet-20241022",
+        model: "deterministic",
         tier: "strong",
       },
       compile: {
         provider: "anthropic",
-        model: "claude-3-5-sonnet-20241022",
+        model: "deterministic",
         tier: "strong",
       },
       critique: {
         provider: "anthropic",
-        model: "claude-3-5-sonnet-20241022",
+        model: "deterministic",
         tier: "strong",
       },
       refine: {
         provider: "anthropic",
-        model: "claude-3-5-sonnet-20241022",
+        model: "deterministic",
         tier: "strong",
       },
     },
@@ -933,28 +943,45 @@ app.post(
         return;
       }
 
+      // Structural inspection of the IR's rendered prompt. Deterministic:
+      // the same prompt always produces the same report.
+      const lint = lintPrompt(body.ir);
+      const dim = (id: string): number =>
+        lint.dimensions.find((d) => d.id === id)?.passed ? 1 : 0;
+      const contradictionCheck = lint.deterministic.find(
+        (c) => c.checkId === "contradictory_directives",
+      );
+
+      const scores: Record<string, number> = {
+        completeness: Number(
+          (
+            (dim("context") + dim("examples") + dim("failure_handling")) /
+            3
+          ).toFixed(2),
+        ),
+        clarity: Number(((dim("role") + dim("output_contract")) / 2).toFixed(2)),
+        specificity: dim("constraints"),
+        coherence: contradictionCheck && !contradictionCheck.passed ? 0 : 1,
+        alignment: Number(((dim("task") + dim("success")) / 2).toFixed(2)),
+        safety: lint.hasCriticalError ? 0 : 1,
+      };
+
+      const recommendations = lint.dimensions
+        .filter((d) => !d.passed)
+        .map((d) => d.fix)
+        .slice(0, 3);
+      if (recommendations.length === 0) {
+        recommendations.push("No structural gaps detected.");
+      }
+
       const critique: APICritiqueResult = {
         ir: body.ir,
-        scores: {
-          completeness: 0.8,
-          clarity: 0.9,
-          specificity: 0.7,
-          coherence: 0.8,
-          alignment: 0.9,
-          safety: 1.0,
-        },
-        overallScore: 0.85,
-        issues:
-          body.dimensions?.map((d) => ({
-            dimension: d,
-            severity: "info" as const,
-            description: `Review recommended for ${d}`,
-            fix: `Consider improving ${d} aspect`,
-            autoFixable: false,
-          })) || [],
-        recommendations: ["Consider adding more specific constraints"],
-        verdict: "pass",
-        modelUsed: "internal",
+        scores,
+        overallScore: Number((lint.score / 100).toFixed(2)),
+        issues: lint.issues,
+        recommendations,
+        verdict: lint.verdict,
+        modelUsed: "deterministic_structural",
         tokenCount: 0,
         createdAt: new Date().toISOString(),
       };
@@ -972,6 +999,41 @@ app.post(
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
       sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to critique prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Structural lint endpoint (Versioned)
+ */
+app.post(
+  `${API_BASE_PATH}/lint`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body as { content?: string; maxWords?: number };
+
+      if (
+        typeof body.content !== "string" ||
+        body.content.trim().length === 0
+      ) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "content",
+          message: "content is required and must be a non-empty string",
+        });
+        return;
+      }
+
+      const lint = lintPrompt(body.content, { maxWords: body.maxWords });
+      const traceId = `trace_${Date.now()}_${randomUUID().slice(0, 9)}`;
+
+      addRateLimitHeaders(res);
+      res.json({ lint, traceId, requestId: (req as any).id });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to lint prompt", {
         error: errMsg,
       });
     }
@@ -1010,24 +1072,20 @@ app.post(
         return;
       }
 
-      const results = [
-        {
-          stage: "understand",
-          success: true,
-          durationMs: 10,
-          error: undefined,
-        },
-        { stage: "compile", success: true, durationMs: 15, error: undefined },
-      ];
-
       const traceId = `trace_${Date.now()}_${randomUUID().slice(0, 9)}`;
 
+      // Real refinement: the revise stage runs on the IR and the durations
+      // are measured, not fabricated.
+      const refined = await refineIR(body.ir, body.feedback);
+
       const response: RefineResponse = {
-        ir: body.ir,
+        ir: refined.ir,
         feedback: body.feedback,
-        results,
+        results: refined.results,
         traceId,
         requestId: (req as any).id,
+        scoreBefore: refined.scoreBefore,
+        scoreAfter: refined.scoreAfter,
       };
 
       addRateLimitHeaders(res);

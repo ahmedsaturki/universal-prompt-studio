@@ -3,7 +3,9 @@
 ## Project Overview
 منصة شاملة لتحويل النوايا البشرية الخام إلى prompts موثوقة تنتج النتائج المطلوبة.
 
-**Build Status:** ✅ all phases complete
+**Build Status:** ✅ implemented — see **Verified status** at the end for the honest per-area picture (what runs, what does not).
+
+> **Identity correction (2026-12-01):** Universal Prompt Studio is a **model-free prompt compiler**. It does not call an LLM, has no provider configuration, and needs neither. The harness (Claude Code, Codex, OpenCode, Cursor, DeepSeek, any MCP client) supplies the model. The earlier plan for a model gateway ("Phase 11: Model Gateway") is **cancelled** — it contradicted the product.
 
 ---
 
@@ -449,6 +451,77 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
+## Phase 11: Deterministic Compile Contract ✅ (2026-12-01)
+
+**Decision:** one deterministic path from plain language to a prompt. Every surface wraps it; no surface re-implements it. No model is called anywhere in this path.
+
+### 11.1 The contract
+- **File:** `packages/pipeline/src/compile-contract.ts`
+- **Functions:** `compilePrompt`, `understandPrompt`, `improvePrompt`, `refineIR`, `exportForHarness`
+- **Rules:** `understand` → `compile` stages, then the structural lint. Deterministic: the same input produces the same rendered prompt and the same score.
+
+### 11.2 MCP server rebuilt on the contract
+- **File:** `packages/mcp-server/src/index.ts` (rewritten)
+- **Removed (root causes of the "fake" behaviour):** local `renderTemplate` that filled `"Task description"` / `"User context"` / `"Goal statement"` literals; `studio_refine` returning `"Refined prompt content here..."`; the fixed two-step decompose chain; the keyword rubric duplicated inside the server.
+- **Tools (9):** `studio_understand`, `studio_compile`, `studio_critique`, `studio_refine`, `studio_decompose`, `studio_library`, `studio_test`, `studio_lint`, `studio_export`.
+- `studio_test` is now a **compile dry-run**: it reports `compiled` / `failed` per iteration and never claims an execution it did not perform.
+- Transport: stdio. The docstring no longer claims Streamable HTTP.
+
+### 11.3 Skill package exports real tools
+- **File:** `packages/skill/src/index.ts`
+- **Exports:** `studio_understand`, `studio_compile`, `studio_critique`, `studio_lint`, `studio_refine`, `studio_decompose`, `studio_export`, `studio_test` — all wrapping the contract, all returning `{ success, data?, error? }`.
+- **`SKILL.md` rewritten** to document only what exists, including the harness formats and an explicit "what this does NOT do".
+
+### 11.4 API stubs replaced
+- `POST /v1/critique` → structural lint: real per-dimension scores, `verdict` from real thresholds, issues with fixes. Replaces the constant `overallScore: 0.85` / `verdict: "pass"`.
+- `POST /v1/refine` → `refineIR`: the revise stage runs on the IR, durations are measured, `scoreBefore` / `scoreAfter` returned. Replaces the echoed IR with `durationMs: 10 / 15`.
+- `POST /v1/lint` → new endpoint for structural inspection of any prompt text.
+- `modelRouting` model names changed from `claude-3-5-sonnet-20241022` (never called) to `deterministic`.
+- `ar` added to `SUPPORTED_LANGUAGES`.
+
+## Phase 12: Harness-native outputs ✅ (2026-12-01)
+
+- **File:** `packages/core/src/harness.ts`
+- **Formats:** `claude_md` (CLAUDE.md), `agents_md` (AGENTS.md), `cursor_rule` (.mdc), `skill_md` (SKILL.md), `opencode_agent`, `mcp_tool` (JSON).
+- **Why:** "works in any harness" is only true if the output is the file that harness reads. Exposed as `studio_export` over MCP and in the skill package.
+
+## Phase 13: Structural lint replaces the keyword score ✅ (2026-12-01)
+
+- **File:** `packages/core/src/lint.ts`
+- **Rules as data:** `LINT_RULES` (role, task, context, constraints, success criteria, output contract, examples, failure handling) + computed economy; each rule carries its own fix.
+- **Output:** weighted 0–100 score, per-element evidence, issues with severity, deterministic check results.
+- **Naming:** it reports **structural completeness**, never "quality". Thresholds: pass ≥ 80, revise ≥ 55; unfilled placeholders / malformed XML force `fail`.
+- **Replaces:** `scoreAgainstRubric`'s `includes("goal") ? 4 : 2` in the MCP path and the constant critique response.
+
+## Phase 14: Arabic-first extraction ✅ (2026-12-01)
+
+- **File:** `packages/pipeline/src/lang/ar.ts`
+- **Behaviour:** the `understand` stage merges Arabic signals (goal, audience, success criteria, constraints, output format) with the English extractor. Bilingual extraction, not a translation pass.
+- **Lint** recognises Arabic structure markers; `ar` is a supported API language.
+
+## Verified status (2026-12-01)
+
+### What was verified
+- `npm run build` (`tsc -b`) — clean, exit 0.
+- Test suite (30 files, excluding the pre-existing `sse-compile-stream` hang) — **516 / 516 passed, 182 suites, 0 failed, ~17s**, exit 0.
+- Command: `RATE_LIMIT_MAX_REQUESTS=100000 RATE_LIMIT_BURST_LIMIT=100000 node --test --test-force-exit --test-timeout=120000 <files>`
+- New coverage: `packages/core/tests/lint.test.ts`, `harness.test.ts`, `no-network.test.ts`, `packages/pipeline/tests/compile-contract.test.ts`.
+
+### What was NOT verified
+- Web UI flows (no browser check was performed in this change).
+- Electron packaging / installer.
+- Hosted deployment, multi-user isolation.
+- `npm test` at the repository root still does not pass `--test-force-exit`, so `packages/api/tests/endpoint-tests/sse-compile-stream.test.ts` hangs (pre-existing, proven before this change).
+
+### Known gaps (deliberate, not hidden)
+- The 283 × 3 persona copies in `.claude/agents`, `.opencode/agents`, `.dsh/skills` (849 files) are **still duplicated**; the single-source generator is not built yet.
+- `packages/web-app/src/stores/authStore.ts` calls `/api/auth/login`, which the API does not implement.
+- The web app does not yet expose lint, harness export, or blocking questions.
+- CI references `npm run lighthouse` and `coverage/lcov.info`, which this repository does not produce.
+- Storage is file/JSON with no multi-user isolation.
+
+---
+
 ## Usage (Updated)
 
 ### طريقة الاستخدام - Universal Prompt Studio
@@ -467,8 +540,22 @@ npm run dev --workspace=packages/web-app
 
 #### 2. عبر خدمة الـ MCP
 ```bash
-# تشغيل خدمة الـ MCP
+# تشغيل خدمة الـ MCP (stdio)
 npm run start:mcp
+```
+- الأدوات: `studio_understand`, `studio_compile`, `studio_critique`, `studio_refine`, `studio_decompose`, `studio_library`, `studio_test`, `studio_lint`, `studio_export`
+- الموارد: `mcp://studio/targets`, `mcp://studio/rubric`, `mcp://studio/prompts`
+
+مثال إعداد في Claude Code / Cursor / OpenCode:
+```json
+{
+  "mcpServers": {
+    "prompt-studio": {
+      "command": "node",
+      "args": ["packages/mcp-server/dist/index.js"]
+    }
+  }
+}
 ```
 
 #### 3. عبر API REST
@@ -477,8 +564,20 @@ npm run start:mcp
 npm run start:api
 ```
 - `POST /v1/compile` - تجميع prompt (يتطلب Authorization: Bearer sk_...)
-- `POST /v1/refine` - تحسين IR مع feedback (يتطلب Authorization: Bearer sk_...)
+- `POST /v1/refine` - تحسين IR مع feedback، ويعيد `scoreBefore` / `scoreAfter` الحقيقيين
+- `POST /v1/critique` - فحص بنيوي حتمي (بدل النتيجة الثابتة 0.85)
+- `POST /v1/lint` - فحص بنيوي لأي نص prompt
 - `GET /v1/health` - فحص الصحة (عام)
+
+#### 3.1 تصدير للـ harness
+```ts
+import { compilePrompt, exportForHarness } from "@prompt-studio/pipeline";
+
+const compiled = await compilePrompt("عايز خطة تسويق لمتجر قهوة");
+const file = exportForHarness(compiled.ir, "claude_md");
+// file.fileName === "CLAUDE.md"
+```
+الصيغ: `claude_md`, `agents_md`, `cursor_rule`, `skill_md`, `opencode_agent`, `mcp_tool`.
 
 #### 4. عبر CLI
 ```bash
@@ -508,5 +607,5 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
-*Last Updated: 2026-12-01*
+*Last Updated: 2026-12-01 — Phase 11–14 (deterministic contract, harness outputs, structural lint, Arabic extraction).*
 *Version: 0.3.0*

@@ -139,6 +139,10 @@ export interface RefineResponse {
   ir: PromptIR;
   /** Feedback that was used to refine */
   feedback: string;
+  /** Structural score before refinement (0-100) */
+  scoreBefore?: number;
+  /** Structural score after refinement (0-100) */
+  scoreAfter?: number;
   /** Stage results */
   results: Array<{
     stage: string;
