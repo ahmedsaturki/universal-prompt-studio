@@ -1,0 +1,45 @@
+name: E2E Testing
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - name: Install dependencies
+      run: npm install
+
+    - name: Build packages
+      run: npm run build
+
+    - name: Start API server
+      run: |
+        PORT=3000 node packages/api/dist/server.js &
+        sleep 8
+      env:
+        PORT: 3000
+
+    - name: Wait for servers to start
+      run: sleep 20
+
+    - name: Smoke test health endpoint
+      run: |
+        echo "== GET /health =="
+        curl --fail --silent http://localhost:3000/health
+        echo
+        echo "== Unknown route returns RFC 9457 problem+json =="
+        STATUS=$(curl --silent --output /tmp/body --write-out "%{http_code}" http://localhost:3000/nope)
+        echo "status=$STATUS body=$(cat /tmp/body)"
+        test "$STATUS" = "404"

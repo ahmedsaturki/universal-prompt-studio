@@ -7,28 +7,34 @@ Targets define how prompts are formatted for specific use cases. Each target has
 ## Available Targets
 
 ### chat_completion (Default)
+
 Best for: Standard assistant interactions
 Template: `{system}{context}{task}{output_format}{success_criteria}`
 
 ### system_prompt
+
 Best for: System-level instructions
 Template: `You are a {role}. {behaviors}`
 
 ### developer_prompt
+
 Best for: Developer/Engineer tasks
 Template: `You are an expert {role}. {context} \n\n Your task is: {task}`
 
 ### markdown_prompt
+
 Best for: Documentation and structured content
 Template: `{title}\n\n{context}\n\n## Task\n{task}\n\n## Output Format\n{output_format}`
 
 ### json_prompt
+
 Best for: Structured output
 Template: `{"role": "assistant", "content": {"task": "{task}", "format": "json"}}`
 
 ### code_completion
+
 Best for: Code generation
-Template: ````language\n{imports}\n{instructions}\n{final_code}````
+Template: `language\n{imports}\n{instructions}\n{final_code}`
 
 ## Template Variables
 

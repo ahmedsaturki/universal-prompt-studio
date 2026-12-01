@@ -5,80 +5,80 @@
 
 export interface RateLimitStatus {
   /** Remaining API calls */
-  remaining: number
+  remaining: number;
   /** When the rate limit resets (ISO timestamp) */
-  resetAt: string
+  resetAt: string;
   /** Maximum calls allowed in the window */
-  limit: number
+  limit: number;
   /** Total calls made in the window */
-  used: number
+  used: number;
   /** Whether user is currently at rate limit */
-  isLimited: boolean
+  isLimited: boolean;
   /** Retry after seconds (if limited) */
-  retryAfter?: number
+  retryAfter?: number;
 }
 
 export interface RateLimitInfo {
   /** Current rate limit status */
-  status: RateLimitStatus
+  status: RateLimitStatus;
   /** Historical usage data */
-  history: RateLimitEntry[]
+  history: RateLimitEntry[];
 }
 
 export interface RateLimitEntry {
   /** Timestamp of the entry */
-  timestamp: string
+  timestamp: string;
   /** Number of calls at this time */
-  calls: number
+  calls: number;
   /** Number of errors at this time */
-  errors: number
+  errors: number;
   /** Number of warnings at this time */
-  warnings: number
+  warnings: number;
 }
 
-export type RateLimitLevel = 'normal' | 'warning' | 'critical' | 'limited'
+export type RateLimitLevel = "normal" | "warning" | "critical" | "limited";
 
 export interface RateLimitWarning {
   /** Warning level */
-  level: RateLimitLevel
+  level: RateLimitLevel;
   /** Human-readable message */
-  message: string
+  message: string;
   /** Seconds until reset (if in warning state) */
-  resetInSeconds: number
+  resetInSeconds: number;
   /** Percentage of quota used */
-  usagePercent: number
+  usagePercent: number;
 }
 
 export interface RateLimitQuota {
   /** Daily limit */
-  dailyLimit: number
+  dailyLimit: number;
   /** Requests per minute */
-  requestsPerMinute: number
+  requestsPerMinute: number;
   /** Cost budget in cents */
-  costBudget?: number
+  costBudget?: number;
   /** Credits available */
-  credits?: number
+  credits?: number;
 }
 
 export interface QuotaUsage {
   /** API calls used */
-  calls: number
+  calls: number;
   /** Token usage */
   tokens: {
-    input: number
-    output: number
-  }
+    input: number;
+    output: number;
+  };
   /** Credit consumption */
-  creditsSpent?: number
+  creditsSpent?: number;
 }
 
 export interface RateLimitHeaders {
   /** X-RateLimit-Limit */
-  limit?: string
+  limit?: string;
   /** X-RateLimit-Remaining */
-  remaining?: string
+  remaining?: string;
   /** X-RateLimit-Reset */
-  reset?: string
+  reset?: string;
   /** Retry-After */
-  retryAfter?: string
+  retryAfter?: string;
 }

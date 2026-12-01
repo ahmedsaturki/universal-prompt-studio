@@ -3,24 +3,24 @@
  * Combines IndexedDB with offline status for automatic data synchronization
  */
 
-import React from 'react'
-import { useIndexedDB } from './useIndexedDB'
-import { useOfflineStatus } from './useOfflineStatus'
+import React from "react";
+import { useIndexedDB } from "./useIndexedDB";
+import { useOfflineStatus } from "./useOfflineStatus";
 
 export interface UseOfflinePersistenceOptions<T> {
-  dbName: string
-  storeName: string
-  version?: number
+  dbName: string;
+  storeName: string;
+  version?: number;
 }
 
 export interface UseOfflinePersistenceReturn<T> {
-  isReady: boolean
-  isOnline: boolean
-  get: (key: string) => Promise<T | null>
-  set: (key: string, value: T) => Promise<void>
-  remove: (key: string) => Promise<void>
-  clear: () => Promise<void>
-  getAll: () => Promise<Array<{ key: string; value: T }>>
+  isReady: boolean;
+  isOnline: boolean;
+  get: (key: string) => Promise<T | null>;
+  set: (key: string, value: T) => Promise<void>;
+  remove: (key: string) => Promise<void>;
+  clear: () => Promise<void>;
+  getAll: () => Promise<Array<{ key: string; value: T }>>;
 }
 
 export function useOfflinePersistence<T = unknown>({
@@ -32,9 +32,9 @@ export function useOfflinePersistence<T = unknown>({
     dbName,
     version,
     storeName,
-  })
+  });
 
-  const { isOnline } = useOfflineStatus()
+  const { isOnline } = useOfflineStatus();
 
   // Set operations are always written to IndexedDB (it's local storage)
   // The database handles offline persistence automatically
@@ -48,5 +48,5 @@ export function useOfflinePersistence<T = unknown>({
     remove,
     clear,
     getAll,
-  }
+  };
 }

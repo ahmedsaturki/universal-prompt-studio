@@ -4,7 +4,13 @@
  * Type definitions for API endpoints and request/response schemas.
  */
 
-import type { PromptIR, Intent, CritiqueResult as CoreCritiqueResult, Assumption, Issue } from '@prompt-studio/core'
+import type {
+  PromptIR,
+  Intent,
+  CritiqueResult as CoreCritiqueResult,
+  Assumption,
+  Issue,
+} from "@prompt-studio/core";
 
 // ============================================================================
 // Request Types
@@ -12,61 +18,61 @@ import type { PromptIR, Intent, CritiqueResult as CoreCritiqueResult, Assumption
 
 export interface CompileRequest {
   /** The prompt content to compile */
-  content: string
+  content: string;
   /** Output language (defaults to 'en') */
-  outputLanguage?: string
+  outputLanguage?: string;
   /** Target ID for compilation */
-  targetId?: string
+  targetId?: string;
   /** Mode: 'quick' or 'guided' */
-  mode?: 'quick' | 'guided'
+  mode?: "quick" | "guided";
   /** Cost budget in cents */
-  costBudget?: number
+  costBudget?: number;
   /** Custom instructions */
-  instructionId?: string
+  instructionId?: string;
   /** Context for guided mode questions */
-  context?: Record<string, unknown>
+  context?: Record<string, unknown>;
   /** Trace ID for SSE streaming */
-  traceId?: string
+  traceId?: string;
 }
 
 export interface CritiqueRequest {
   /** Prompt IR to critique */
-  ir: PromptIR
+  ir: PromptIR;
   /** Target ID for critique */
-  targetId?: string
+  targetId?: string;
   /** Which dimensions to critique (optional, defaults to all) */
-  dimensions?: string[]
+  dimensions?: string[];
   /** Custom instructions */
-  instructions?: string
+  instructions?: string;
   /** Cost budget in cents */
-  costBudget?: number
+  costBudget?: number;
 }
 
 export interface RefineRequest {
   /** Prompt IR to refine */
-  ir: PromptIR
+  ir: PromptIR;
   /** Feedback on what to improve */
-  feedback: string
+  feedback: string;
   /** Maximum refinement cycles */
-  maxCycles?: number
+  maxCycles?: number;
   /** Target ID */
-  targetId?: string
+  targetId?: string;
 }
 
 export interface UnderstandRequest {
   /** Raw input to understand */
-  input: string
+  input: string;
   /** Input language */
-  inputLanguage?: string
+  inputLanguage?: string;
   /** Output language */
-  outputLanguage?: string
+  outputLanguage?: string;
 }
 
 export interface DecomposeRequest {
   /** Complex prompt to decompose */
-  content: string
+  content: string;
   /** Target ID for decomposition */
-  targetId?: string
+  targetId?: string;
 }
 
 // ============================================================================
@@ -75,112 +81,112 @@ export interface DecomposeRequest {
 
 export interface CompileResponse {
   /** Compiled IR */
-  ir: PromptIR
+  ir: PromptIR;
   /** Stage results */
   results: Array<{
-    stage: string
-    success: boolean
-    durationMs: number
-    fromCache?: boolean
-    warnings?: string[]
-    assumptions?: Assumption[]
-    error?: string
-  }>
+    stage: string;
+    success: boolean;
+    durationMs: number;
+    fromCache?: boolean;
+    warnings?: string[];
+    assumptions?: Assumption[];
+    error?: string;
+  }>;
   /** Trace ID for debugging */
-  traceId: string
+  traceId: string;
   /** Request ID */
-  requestId?: string
+  requestId?: string;
   /** Tokens used */
   tokensUsed?: {
-    input: number
-    output: number
-    total: number
-  }
+    input: number;
+    output: number;
+    total: number;
+  };
 }
 
 export interface APICritiqueResult {
   /** Source IR */
-  ir: PromptIR
+  ir: PromptIR;
   /** Scores for each dimension */
-  scores: Record<string, number>
+  scores: Record<string, number>;
   /** Overall average score */
-  overallScore: number
+  overallScore: number;
   /** Issues found */
-  issues: Issue[]
+  issues: Issue[];
   /** Recommendations */
-  recommendations: string[]
+  recommendations: string[];
   /** Verdict: pass/revise/fail */
-  verdict: 'pass' | 'revise' | 'fail'
+  verdict: "pass" | "revise" | "fail";
   /** Model used for critique */
-  modelUsed?: string
+  modelUsed?: string;
   /** Token count */
-  tokenCount?: number
+  tokenCount?: number;
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
 }
 
 export interface CritiqueResponse {
   /** Full critique result */
-  critique: APICritiqueResult
+  critique: APICritiqueResult;
   /** Trace ID */
-  traceId: string
+  traceId: string;
   /** Request ID */
-  requestId?: string
+  requestId?: string;
 }
 
 export interface RefineResponse {
   /** Refined IR */
-  ir: PromptIR
+  ir: PromptIR;
   /** Feedback that was used to refine */
-  feedback: string
+  feedback: string;
   /** Stage results */
   results: Array<{
-    stage: string
-    success: boolean
-    durationMs: number
-    error?: string
-  }>
+    stage: string;
+    success: boolean;
+    durationMs: number;
+    error?: string;
+  }>;
   /** Trace ID */
-  traceId: string
+  traceId: string;
   /** Request ID */
-  requestId?: string
+  requestId?: string;
 }
 
 export interface UnderstandResponse {
   /** Extracted intent */
-  intent: Intent
+  intent: Intent;
   /** Identified gaps */
   gaps: Array<{
-    description: string
-    blocking: boolean
-    defaultValue?: string
-  }>
+    description: string;
+    blocking: boolean;
+    defaultValue?: string;
+  }>;
   /** Detected contradictions */
   contradictions: Array<{
-    statements: string[]
-    resolution: string
-    confidence: number
-  }>
+    statements: string[];
+    resolution: string;
+    confidence: number;
+  }>;
   /** Trace ID */
-  traceId: string
+  traceId: string;
   /** Request ID */
-  requestId?: string
+  requestId?: string;
 }
 
 export interface DecomposeResponse {
   /** Decomposed steps */
   steps: Array<{
-    description: string
-    target: string
-    order: number
-    assumptions: Assumption[]
-  }>
+    description: string;
+    target: string;
+    order: number;
+    assumptions: Assumption[];
+  }>;
   /** Merged IR */
-  ir: PromptIR
+  ir: PromptIR;
   /** Trace ID */
-  traceId: string
+  traceId: string;
   /** Request ID */
-  requestId?: string
+  requestId?: string;
 }
 
 // ============================================================================
@@ -189,49 +195,49 @@ export interface DecomposeResponse {
 
 export interface LibraryQuery {
   /** Search query */
-  query?: string
+  query?: string;
   /** Target filter */
-  targetId?: string
+  targetId?: string;
   /** Language filter */
-  language?: string
+  language?: string;
   /** Tags to filter by */
-  tags?: string[]
+  tags?: string[];
   /** Sort order */
-  sortBy?: 'created' | 'rating' | 'popularity'
+  sortBy?: "created" | "rating" | "popularity";
   /** Limit results */
-  limit?: number
+  limit?: number;
   /** Offset for pagination */
-  offset?: number
+  offset?: number;
 }
 
 export interface LibraryItem {
   /** Prompt ID */
-  id: string
+  id: string;
   /** Prompt name */
-  name: string
+  name: string;
   /** Prompt description */
-  description?: string
+  description?: string;
   /** Target ID */
-  targetId: string
+  targetId: string;
   /** Tags */
-  tags: Record<string, string | string[]>
+  tags: Record<string, string | string[]>;
   /** Creation date */
-  createdAt: string
+  createdAt: string;
   /** Rating (if available) */
-  rating?: number
+  rating?: number;
   /** Usage count */
-  usageCount?: number
+  usageCount?: number;
 }
 
 export interface LibraryResponse {
   /** Items found */
-  items: LibraryItem[]
+  items: LibraryItem[];
   /** Total count */
-  total: number
+  total: number;
   /** Has more results */
-  hasNext: boolean
+  hasNext: boolean;
   /** Request ID */
-  requestId?: string
+  requestId?: string;
 }
 
 // ============================================================================
@@ -240,16 +246,16 @@ export interface LibraryResponse {
 
 export interface APIError {
   /** Error message */
-  message: string
+  message: string;
   /** Error code */
-  code: string
+  code: string;
   /** Details (optional) */
-  details?: unknown
+  details?: unknown;
 }
 
 export interface ErrorResponse {
   /** Error information */
-  error: APIError
+  error: APIError;
 }
 
 // ============================================================================
@@ -258,29 +264,29 @@ export interface ErrorResponse {
 
 export interface StreamMessage {
   /** Stage being processed */
-  stage: string
+  stage: string;
   /** Message type */
-  type: 'progress' | 'warning' | 'complete' | 'error'
+  type: "progress" | "warning" | "complete" | "error";
   /** Message content */
-  content: string
+  content: string;
   /** Timestamp */
-  timestamp: string
+  timestamp: string;
 }
 
 export interface StreamComplete {
   /** Final IR */
-  ir: PromptIR
+  ir: PromptIR;
   /** Final results */
   results: Array<{
-    stage: string
-    success: boolean
-    durationMs: number
-    fromCache?: boolean
-    warnings?: string[]
-    assumptions?: Assumption[]
-  }>
+    stage: string;
+    success: boolean;
+    durationMs: number;
+    fromCache?: boolean;
+    warnings?: string[];
+    assumptions?: Assumption[];
+  }>;
   /** Trace ID */
-  traceId: string
+  traceId: string;
 }
 
 // ============================================================================
@@ -289,77 +295,77 @@ export interface StreamComplete {
 
 export interface ProjectCreateRequest {
   /** Project name */
-  name: string
+  name: string;
   /** Project description */
-  description?: string
+  description?: string;
   /** Tags for categorization */
-  tags?: Record<string, string | string[]>
+  tags?: Record<string, string | string[]>;
   /** Custom metadata */
-  metadata?: Record<string, string | string[]>
+  metadata?: Record<string, string | string[]>;
 }
 
 export interface ProjectUpdateRequest {
   /** Project name */
-  name?: string
+  name?: string;
   /** Project description */
-  description?: string
+  description?: string;
   /** Tags for categorization */
-  tags?: Record<string, string | string[]>
+  tags?: Record<string, string | string[]>;
   /** Custom metadata */
-  metadata?: Record<string, string | string[]>
+  metadata?: Record<string, string | string[]>;
 }
 
 export interface ProjectResponse {
   /** Project ID */
-  id: string
+  id: string;
   /** Project name */
-  name: string
+  name: string;
   /** Project description */
-  description?: string
+  description?: string;
   /** Owner ID */
-  ownerId: string
+  ownerId: string;
   /** Tags */
-  tags: Record<string, string | string[]>
+  tags: Record<string, string | string[]>;
   /** Custom metadata */
-  metadata?: Record<string, string | string[]>
+  metadata?: Record<string, string | string[]>;
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Last modified timestamp */
-  updatedAt: string
+  updatedAt: string;
   /** Prompt count */
-  promptCount: number
+  promptCount: number;
 }
 
 export interface ProjectItemsResponse {
   /** Prompts in this project */
-  prompts: LibraryItem[]
+  prompts: LibraryItem[];
   /** Versions for prompts */
   versions: Array<{
-    id: string
-    promptId: string
-    version: string
-    description: string
-    createdAt: string
-    tags: string[]
-  }>
+    id: string;
+    promptId: string;
+    version: string;
+    description: string;
+    createdAt: string;
+    tags: string[];
+  }>;
   /** Refinements */
   refinements: Array<{
-    id: string
-    promptId: string
-    feedback: string
-    cycle: number
-    verdict: 'pass' | 'revise' | 'fail'
-    createdAt: string
-  }>
+    id: string;
+    promptId: string;
+    feedback: string;
+    cycle: number;
+    verdict: "pass" | "revise" | "fail";
+    createdAt: string;
+  }>;
   /** Critiques */
   critiques: Array<{
-    id: string
-    promptId: string
-    verdict: 'pass' | 'revise' | 'fail'
-    overallScore?: number
-    issuesCount?: number
-    createdAt: string
-  }>
+    id: string;
+    promptId: string;
+    verdict: "pass" | "revise" | "fail";
+    overallScore?: number;
+    issuesCount?: number;
+    createdAt: string;
+  }>;
 }
 
 // ============================================================================
@@ -368,28 +374,28 @@ export interface ProjectItemsResponse {
 
 export interface ExportRequest {
   /** Prompt ID to export */
-  promptId: string
+  promptId: string;
   /** Target format */
-  format: 'plain' | 'markdown' | 'xml' | 'json' | 'project-instructions'
+  format: "plain" | "markdown" | "xml" | "json" | "project-instructions";
   /** Output language */
-  outputLanguage?: string
+  outputLanguage?: string;
   /** Custom title */
-  title?: string
+  title?: string;
   /** Custom description */
-  description?: string
+  description?: string;
   /** Resource ID for export (alternative to promptId) */
-  resourceId?: string
+  resourceId?: string;
 }
 
 export interface ExportResponse {
   /** Exported content */
-  content: string
+  content: string;
   /** MIME type */
-  mimeType: string
+  mimeType: string;
   /** File extension */
-  extension: string
+  extension: string;
   /** Format used */
-  format: string
+  format: string;
 }
 
 // ============================================================================
@@ -398,16 +404,16 @@ export interface ExportResponse {
 
 export interface VersionRestoreRequest {
   /** Version ID to restore */
-  versionId: string
+  versionId: string;
   /** Optional title for the restored prompt */
-  title?: string
+  title?: string;
 }
 
 export interface VersionRestoreResponse {
   /** New prompt ID created from restored version */
-  newPromptId: string
+  newPromptId: string;
   /** Message */
-  message: string
+  message: string;
 }
 
 // ============================================================================
@@ -416,86 +422,119 @@ export interface VersionRestoreResponse {
 
 export interface StyleProfileCreateRequest {
   /** Profile name */
-  name: string
+  name: string;
   /** Profile description */
-  description?: string
+  description?: string;
   /** Style parameters */
   style: {
-    tone?: 'formal' | 'informal' | 'professional' | 'casual' | 'technical' | 'creative'
-    style?: 'narrative' | 'expository' | 'descriptive' | 'persuasive' | 'instructional'
-    sentenceStructure?: 'short' | 'medium' | 'long' | 'varied'
-    vocabulary?: 'simple' | 'moderate' | 'complex' | 'technical'
-    pace?: 'slow' | 'moderate' | 'fast'
-    examples?: 'always' | 'sometimes' | 'never'
-    analogies?: boolean
-    activeVoice?: boolean
-    contractions?: boolean
-    formality?: number
-    creativity?: number
-  }
+    tone?:
+      | "formal"
+      | "informal"
+      | "professional"
+      | "casual"
+      | "technical"
+      | "creative";
+    style?:
+      | "narrative"
+      | "expository"
+      | "descriptive"
+      | "persuasive"
+      | "instructional";
+    sentenceStructure?: "short" | "medium" | "long" | "varied";
+    vocabulary?: "simple" | "moderate" | "complex" | "technical";
+    pace?: "slow" | "moderate" | "fast";
+    examples?: "always" | "sometimes" | "never";
+    analogies?: boolean;
+    activeVoice?: boolean;
+    contractions?: boolean;
+    formality?: number;
+    creativity?: number;
+  };
   /** Tags */
-  tags?: string[]
+  tags?: string[];
 }
 
 export interface StyleProfileUpdateRequest {
   /** Profile name */
-  name?: string
+  name?: string;
   /** Profile description */
-  description?: string
+  description?: string;
   /** Style parameters */
   style?: Partial<{
-    tone: 'formal' | 'informal' | 'professional' | 'casual' | 'technical' | 'creative'
-    style: 'narrative' | 'expository' | 'descriptive' | 'persuasive' | 'instructional'
-    sentenceStructure: 'short' | 'medium' | 'long' | 'varied'
-    vocabulary: 'simple' | 'moderate' | 'complex' | 'technical'
-    pace: 'slow' | 'moderate' | 'fast'
-    examples: 'always' | 'sometimes' | 'never'
-    analogies: boolean
-    activeVoice: boolean
-    contractions: boolean
-    formality: number
-    creativity: number
-  }>
+    tone:
+      | "formal"
+      | "informal"
+      | "professional"
+      | "casual"
+      | "technical"
+      | "creative";
+    style:
+      | "narrative"
+      | "expository"
+      | "descriptive"
+      | "persuasive"
+      | "instructional";
+    sentenceStructure: "short" | "medium" | "long" | "varied";
+    vocabulary: "simple" | "moderate" | "complex" | "technical";
+    pace: "slow" | "moderate" | "fast";
+    examples: "always" | "sometimes" | "never";
+    analogies: boolean;
+    activeVoice: boolean;
+    contractions: boolean;
+    formality: number;
+    creativity: number;
+  }>;
   /** Tags */
-  tags?: string[]
+  tags?: string[];
   /** Whether profile is active */
-  active?: boolean
+  active?: boolean;
 }
 
 export interface StyleProfileResponse {
   /** Profile ID */
-  id: string
+  id: string;
   /** Profile name */
-  name: string
+  name: string;
   /** Profile description */
-  description?: string
+  description?: string;
   /** Owner ID */
-  ownerId: string
+  ownerId: string;
   /** Style parameters */
   style: {
-    tone?: 'formal' | 'informal' | 'professional' | 'casual' | 'technical' | 'creative'
-    style?: 'narrative' | 'expository' | 'descriptive' | 'persuasive' | 'instructional'
-    sentenceStructure?: 'short' | 'medium' | 'long' | 'varied'
-    vocabulary?: 'simple' | 'moderate' | 'complex' | 'technical'
-    pace?: 'slow' | 'moderate' | 'fast'
-    examples?: 'always' | 'sometimes' | 'never'
-    analogies?: boolean
-    activeVoice?: boolean
-    contractions?: boolean
-    formality?: number
-    creativity?: number
-  }
+    tone?:
+      | "formal"
+      | "informal"
+      | "professional"
+      | "casual"
+      | "technical"
+      | "creative";
+    style?:
+      | "narrative"
+      | "expository"
+      | "descriptive"
+      | "persuasive"
+      | "instructional";
+    sentenceStructure?: "short" | "medium" | "long" | "varied";
+    vocabulary?: "simple" | "moderate" | "complex" | "technical";
+    pace?: "slow" | "moderate" | "fast";
+    examples?: "always" | "sometimes" | "never";
+    analogies?: boolean;
+    activeVoice?: boolean;
+    contractions?: boolean;
+    formality?: number;
+    creativity?: number;
+  };
   /** Tags */
-  tags: string[]
+  tags: string[];
   /** Whether profile is active */
-  active: boolean
+  active: boolean;
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Last modified timestamp */
-  updatedAt: string
+  updatedAt: string;
 }
 
-export type StyleProfileListResponse = StyleProfileResponse[]
+export type StyleProfileListResponse = StyleProfileResponse[];
 
 // ============================================================================
 // Phase 4: Version History Types
@@ -503,25 +542,25 @@ export type StyleProfileListResponse = StyleProfileResponse[]
 
 export interface VersionResponse {
   /** Version ID */
-  id: string
+  id: string;
   /** Parent version ID (if forked) */
-  parentId?: string
+  parentId?: string;
   /** Associated prompt ID */
-  promptId: string
+  promptId: string;
   /** Version description/changes */
-  description: string
+  description: string;
   /** Version number */
-  version: string
+  version: string;
   /** Commit hash or identifier */
-  commitId?: string
+  commitId?: string;
   /** Author of this version */
-  authorId?: string
+  authorId?: string;
   /** Tags for this version */
-  tags: string[]
+  tags: string[];
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** IR snapshot */
-  irSnapshot?: object
+  irSnapshot?: object;
 }
 
 // ============================================================================
@@ -530,71 +569,71 @@ export interface VersionResponse {
 
 export interface TestRunRequest {
   /** Associated prompt ID (optional) */
-  promptId?: string
+  promptId?: string;
   /** Style profile ID to apply */
-  styleProfileId?: string
+  styleProfileId?: string;
   /** Input text for the test */
-  input: string
+  input: string;
   /** Number of test iterations */
-  iterations?: number
+  iterations?: number;
   /** Input language */
-  inputLanguage?: string
+  inputLanguage?: string;
   /** Output language (defaults to 'en') */
-  outputLanguage?: string
+  outputLanguage?: string;
   /** Target ID for compilation */
-  targetId?: string
+  targetId?: string;
   /** Compilation mode */
-  mode?: 'quick' | 'guided'
+  mode?: "quick" | "guided";
   /** Trace ID for tracking (auto-generated if not provided) */
-  traceId?: string
+  traceId?: string;
 }
 
 export interface TestRunResponse {
   /** Test run ID */
-  id: string
+  id: string;
   /** Associated prompt ID */
-  promptId?: string
+  promptId?: string;
   /** Style profile ID to apply */
-  styleProfileId?: string
+  styleProfileId?: string;
   /** Status of the test run */
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+  status: "pending" | "running" | "completed" | "failed" | "cancelled";
   /** Input text */
-  input: string
+  input: string;
   /** Number of test iterations */
-  iterations?: number
+  iterations?: number;
   /** Current iteration number */
-  currentIteration?: number
+  currentIteration?: number;
   /** Input language */
-  inputLanguage?: string
+  inputLanguage?: string;
   /** Output language */
-  outputLanguage?: string
+  outputLanguage?: string;
   /** Target ID for compilation */
-  targetId?: string
+  targetId?: string;
   /** Compilation mode */
-  mode?: 'quick' | 'guided'
+  mode?: "quick" | "guided";
   /** Trace ID for tracking */
-  traceId?: string
+  traceId?: string;
   /** Created timestamp */
-  createdAt: string
+  createdAt: string;
   /** Started timestamp */
-  startedAt?: string
+  startedAt?: string;
   /** Completed timestamp */
-  completedAt?: string
+  completedAt?: string;
   /** Error message if failed */
-  errorMessage?: string
+  errorMessage?: string;
   /** Test results */
-  results?: unknown[]
+  results?: unknown[];
 }
 
-export type TestRunListResponse = TestRunResponse[]
+export type TestRunListResponse = TestRunResponse[];
 
 export interface TestRunUpdateRequest {
   /** Status to update */
-  status: string
+  status: string;
   /** Error message */
-  errorMessage?: string
+  errorMessage?: string;
   /** Test results */
-  results?: unknown[]
+  results?: unknown[];
 }
 
 // ============================================================================
@@ -604,39 +643,39 @@ export interface TestRunUpdateRequest {
 /**
  * Supported webhook event types
  */
-export type WebhookEvent = 
-  | 'prompt.created'
-  | 'prompt.updated'
-  | 'prompt.deleted'
-  | 'prompt.version_created'
-  | 'prompt.critique_completed'
-  | 'prompt.refinement_completed'
-  | 'test_run.completed'
-  | 'test_run.failed'
-  | 'style_profile.created'
-  | 'style_profile.updated'
-  | 'project.created'
-  | 'project.updated'
-  | 'project.deleted'
+export type WebhookEvent =
+  | "prompt.created"
+  | "prompt.updated"
+  | "prompt.deleted"
+  | "prompt.version_created"
+  | "prompt.critique_completed"
+  | "prompt.refinement_completed"
+  | "test_run.completed"
+  | "test_run.failed"
+  | "style_profile.created"
+  | "style_profile.updated"
+  | "project.created"
+  | "project.updated"
+  | "project.deleted";
 
 /**
  * Request to create a new webhook
  */
 export interface WebhookCreateRequest {
   /** Webhook endpoint URL */
-  url: string
+  url: string;
   /** Events to subscribe to */
-  events: WebhookEvent[]
+  events: WebhookEvent[];
   /** Secret for signing webhook payloads (optional, generates one if not provided) */
-  secret?: string
+  secret?: string;
   /** Custom headers to include in webhook delivery */
-  headers?: Record<string, string>
+  headers?: Record<string, string>;
   /** Active status (default: true) */
-  active?: boolean
+  active?: boolean;
   /** Description for the webhook */
-  description?: string
+  description?: string;
   /** Custom timeout in seconds (default: 30) */
-  timeout?: number
+  timeout?: number;
 }
 
 /**
@@ -644,19 +683,19 @@ export interface WebhookCreateRequest {
  */
 export interface WebhookUpdateRequest {
   /** Webhook endpoint URL */
-  url?: string
+  url?: string;
   /** Events to subscribe to */
-  events?: WebhookEvent[]
+  events?: WebhookEvent[];
   /** Secret for signing webhook payloads */
-  secret?: string
+  secret?: string;
   /** Custom headers to include in webhook delivery */
-  headers?: Record<string, string>
+  headers?: Record<string, string>;
   /** Active status */
-  active?: boolean
+  active?: boolean;
   /** Description for the webhook */
-  description?: string
+  description?: string;
   /** Custom timeout in seconds */
-  timeout?: number
+  timeout?: number;
 }
 
 /**
@@ -664,27 +703,27 @@ export interface WebhookUpdateRequest {
  */
 export interface WebhookResponse {
   /** Unique webhook ID */
-  id: string
+  id: string;
   /** Webhook endpoint URL */
-  url: string
+  url: string;
   /** Events subscribed to */
-  events: WebhookEvent[]
+  events: WebhookEvent[];
   /** Whether webhook is active */
-  active: boolean
+  active: boolean;
   /** Description */
-  description?: string
+  description?: string;
   /** Custom timeout in seconds */
-  timeout: number
+  timeout: number;
   /** SHA-256 hash of the secret (for security) */
-  secretHash?: string
+  secretHash?: string;
   /** Custom headers used for delivery */
-  headers?: Record<string, string>
+  headers?: Record<string, string>;
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Last modified timestamp */
-  updatedAt: string
+  updatedAt: string;
   /** Last successful delivery timestamp */
-  lastDeliveredAt?: string
+  lastDeliveredAt?: string;
 }
 
 /**
@@ -692,26 +731,27 @@ export interface WebhookResponse {
  */
 export interface WebhookListResponse {
   /** List of webhooks */
-  webhooks: WebhookResponse[]
+  webhooks: WebhookResponse[];
   /** Total count */
-  total: number
+  total: number;
   /** Has more results */
-  hasNext: boolean
+  hasNext: boolean;
 }
 
 /**
  * Error type URIs for webhooks (RFC 9457)
  */
 export const WEBHOOK_ERROR_TYPES = {
-  VALIDATION: 'https://api.prompt-studio.com/errors/webhook-validation',
-  AUTH: 'https://api.prompt-studio.com/errors/authentication',
-  RATE_LIMITED: 'https://api.prompt-studio.com/errors/rate-limited',
-  NOT_FOUND: 'https://api.prompt-studio.com/errors/not-found',
-  CONFLICT: 'https://api.prompt-studio.com/errors/conflict',
-  INTERNAL: 'https://api.prompt-studio.com/errors/internal',
-  WEBHOOK_NOT_FOUND: 'https://api.prompt-studio.com/errors/webhook-not-found',
-  WEBHOOK_INVALID_URL: 'https://api.prompt-studio.com/errors/webhook-invalid-url'
-} as const
+  VALIDATION: "https://api.prompt-studio.com/errors/webhook-validation",
+  AUTH: "https://api.prompt-studio.com/errors/authentication",
+  RATE_LIMITED: "https://api.prompt-studio.com/errors/rate-limited",
+  NOT_FOUND: "https://api.prompt-studio.com/errors/not-found",
+  CONFLICT: "https://api.prompt-studio.com/errors/conflict",
+  INTERNAL: "https://api.prompt-studio.com/errors/internal",
+  WEBHOOK_NOT_FOUND: "https://api.prompt-studio.com/errors/webhook-not-found",
+  WEBHOOK_INVALID_URL:
+    "https://api.prompt-studio.com/errors/webhook-invalid-url",
+} as const;
 
 // ============================================================================
 // API Key Management Types
@@ -720,18 +760,18 @@ export const WEBHOOK_ERROR_TYPES = {
 /**
  * API Key scopes
  */
-export type ApiKeyScope = 'read' | 'write' | 'admin'
+export type ApiKeyScope = "read" | "write" | "admin";
 
 /**
  * Request to create a new API key
  */
 export interface KeyCreateRequest {
   /** Scopes to assign to the key */
-  scopes: ApiKeyScope[]
+  scopes: ApiKeyScope[];
   /** Optional expiration date (ISO 8601) */
-  expiresAt?: string
+  expiresAt?: string;
   /** Optional description for the key */
-  description?: string
+  description?: string;
 }
 
 /**
@@ -740,18 +780,18 @@ export interface KeyCreateRequest {
  */
 export interface KeyCreateResponse {
   /** Unique key identifier */
-  id: string
+  id: string;
   /** The raw API key (only returned once!) */
-  rawKey: string
+  rawKey: string;
   /** Key metadata */
   key: {
-    id: string
-    scopes: ApiKeyScope[]
-    isActive: boolean
-    createdAt: string
-    expiresAt?: string
-    description?: string
-  }
+    id: string;
+    scopes: ApiKeyScope[];
+    isActive: boolean;
+    createdAt: string;
+    expiresAt?: string;
+    description?: string;
+  };
 }
 
 /**
@@ -760,16 +800,16 @@ export interface KeyCreateResponse {
 export interface KeyListResponse {
   /** List of API keys (without raw keys) */
   keys: Array<{
-    id: string
-    scopes: ApiKeyScope[]
-    isActive: boolean
-    createdAt: string
-    expiresAt?: string
-    description?: string
-    lastUsedAt?: string
-  }>
+    id: string;
+    scopes: ApiKeyScope[];
+    isActive: boolean;
+    createdAt: string;
+    expiresAt?: string;
+    description?: string;
+    lastUsedAt?: string;
+  }>;
   /** Total count of active keys */
-  total: number
+  total: number;
 }
 
 /**
@@ -777,20 +817,20 @@ export interface KeyListResponse {
  */
 export interface KeyDeleteResponse {
   /** The revoked key ID */
-  id: string
+  id: string;
   /** Whether the key was successfully revoked */
-  revoked: boolean
+  revoked: boolean;
   /** Timestamp of revocation */
-  revokedAt: string
+  revokedAt: string;
 }
 
 /**
  * Error type URIs for API keys (RFC 9457)
  */
 export const KEY_ERROR_TYPES = {
-  VALIDATION: 'https://api.prompt-studio.com/errors/key-validation',
-  AUTH: 'https://api.prompt-studio.com/errors/authentication',
-  NOT_FOUND: 'https://api.prompt-studio.com/errors/key-not-found',
-  CONFLICT: 'https://api.prompt-studio.com/errors/conflict',
-  INTERNAL: 'https://api.prompt-studio.com/errors/internal'
-} as const
+  VALIDATION: "https://api.prompt-studio.com/errors/key-validation",
+  AUTH: "https://api.prompt-studio.com/errors/authentication",
+  NOT_FOUND: "https://api.prompt-studio.com/errors/key-not-found",
+  CONFLICT: "https://api.prompt-studio.com/errors/conflict",
+  INTERNAL: "https://api.prompt-studio.com/errors/internal",
+} as const;

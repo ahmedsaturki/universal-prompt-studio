@@ -4,7 +4,12 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist", "SKILL.md", "references", "scripts"],
+  "files": [
+    "dist",
+    "SKILL.md",
+    "references",
+    "scripts"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json --outDir dist",
     "dev": "tsc --watch",

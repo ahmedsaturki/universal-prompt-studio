@@ -3,7 +3,7 @@
  * Test bench and evaluation types
  */
 
-import type { PromptIR } from '@prompt-studio/core'
+import type { PromptIR } from "@prompt-studio/core";
 
 // ============================================================================
 // Test Variants
@@ -11,29 +11,29 @@ import type { PromptIR } from '@prompt-studio/core'
 
 export interface TestVariant {
   /** Unique identifier */
-  id: string
+  id: string;
   /** Input text for this variant */
-  input: string
+  input: string;
   /** Expected output (optional) */
-  expectedOutput?: string
+  expectedOutput?: string;
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Metadata tags */
-  tags?: Record<string, string | string[]>
+  tags?: Record<string, string | string[]>;
   /** Whether this is a test case from library */
-  isLibrary?: boolean
+  isLibrary?: boolean;
 }
 
 export interface TestVariantCreate {
-  input: string
-  expectedOutput?: string
-  tags?: Record<string, string | string[]>
+  input: string;
+  expectedOutput?: string;
+  tags?: Record<string, string | string[]>;
 }
 
 export interface TestVariantUpdate {
-  input?: string
-  expectedOutput?: string
-  tags?: Record<string, string | string[]>
+  input?: string;
+  expectedOutput?: string;
+  tags?: Record<string, string | string[]>;
 }
 
 // ============================================================================
@@ -42,59 +42,60 @@ export interface TestVariantUpdate {
 
 export interface TestResult {
   /** Unique identifier */
-  id: string
+  id: string;
   /** Associated variant ID */
-  variantId: string
+  variantId: string;
   /** Test status */
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'cancelled'
+  status:
+    "pending" | "running" | "completed" | "failed" | "skipped" | "cancelled";
   /** Score from 0-5 */
-  score?: number
+  score?: number;
   /** Verdict */
-  verdict?: 'pass' | 'revise' | 'fail'
+  verdict?: "pass" | "revise" | "fail";
   /** Generated output */
-  output?: string
+  output?: string;
   /** Runtime in milliseconds */
-  durationMs?: number
+  durationMs?: number;
   /** Error message if failed */
-  error?: string
+  error?: string;
   /** Iteration number (for batch runs) */
-  iteration?: number
+  iteration?: number;
   /** Token usage */
   tokens?: {
-    input: number
-    output: number
-    total?: number
-  }
+    input: number;
+    output: number;
+    total?: number;
+  };
   /** Critique details */
-  critique?: CritiqueResultDetails
+  critique?: CritiqueResultDetails;
   /** Timestamp when test started */
-  startedAt?: string
+  startedAt?: string;
   /** Timestamp when test completed */
-  completedAt?: string
+  completedAt?: string;
 }
 
 export interface CritiqueResultDetails {
   /** Overall score */
-  overallScore: number
+  overallScore: number;
   /** Individual dimension scores */
-  scores: Record<string, number>
+  scores: Record<string, number>;
   /** Issues found */
-  issues: Issue[]
+  issues: Issue[];
   /** Recommendations */
-  recommendations: string[]
+  recommendations: string[];
 }
 
 export interface Issue {
   /** Dimension the issue relates to */
-  dimension: string
+  dimension: string;
   /** Severity level */
-  severity: 'info' | 'warning' | 'error'
+  severity: "info" | "warning" | "error";
   /** Issue description */
-  description: string
+  description: string;
   /** Suggested fix */
-  fix?: string
+  fix?: string;
   /** Whether auto-fixable */
-  autoFixable?: boolean
+  autoFixable?: boolean;
 }
 
 // ============================================================================
@@ -103,63 +104,63 @@ export interface Issue {
 
 export interface TestBench {
   /** Unique identifier */
-  id: string
+  id: string;
   /** Test bench name */
-  name: string
+  name: string;
   /** Associated prompt ID (optional) */
-  promptId?: string
+  promptId?: string;
   /** Associated IR (optional) */
-  irId?: string
+  irId?: string;
   /** Test variants */
-  variants: TestVariant[]
+  variants: TestVariant[];
   /** Test results */
-  results: TestResult[]
+  results: TestResult[];
   /** Current status */
-  status: 'idle' | 'running' | 'completed' | 'failed' | 'archived'
+  status: "idle" | "running" | "completed" | "failed" | "archived";
   /** Creator ID */
-  createdBy?: string
+  createdBy?: string;
   /** Organization ID (for multi-tenant) */
-  orgId?: string
+  orgId?: string;
   /** Tags for categorization */
-  tags?: string[]
+  tags?: string[];
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Last run timestamp */
-  lastRunAt?: string
+  lastRunAt?: string;
   /** Completion timestamp */
-  completedAt?: string
+  completedAt?: string;
   /** Configuration */
-  config: TestBenchConfig
+  config: TestBenchConfig;
 }
 
 export interface TestBenchConfig {
   /** Number of parallel workers */
-  workers: number
+  workers: number;
   /** Stop on first failure */
-  stopOnFail: boolean
+  stopOnFail: boolean;
   /** Timeout per test in seconds */
-  timeoutSeconds: number
+  timeoutSeconds: number;
   /** Include token usage */
-  trackTokens: boolean
+  trackTokens: boolean;
   /** Strict scoring */
-  strictMode: boolean
+  strictMode: boolean;
 }
 
 export interface TestBenchCreate {
-  name: string
-  promptId?: string
-  variants?: TestVariantCreate[]
-  config?: Partial<TestBenchConfig>
-  tags?: string[]
+  name: string;
+  promptId?: string;
+  variants?: TestVariantCreate[];
+  config?: Partial<TestBenchConfig>;
+  tags?: string[];
 }
 
 export interface TestBenchUpdate {
-  name?: string
-  promptId?: string
-  variants?: TestVariant[]
-  config?: Partial<TestBenchConfig>
-  tags?: string[]
-  status?: TestBench['status']
+  name?: string;
+  promptId?: string;
+  variants?: TestVariant[];
+  config?: Partial<TestBenchConfig>;
+  tags?: string[];
+  status?: TestBench["status"];
 }
 
 // ============================================================================
@@ -168,55 +169,55 @@ export interface TestBenchUpdate {
 
 export interface TestRunRequest {
   /** Test bench ID */
-  testBenchId: string
+  testBenchId: string;
   /** Input language */
-  inputLanguage?: string
+  inputLanguage?: string;
   /** Output language */
-  outputLanguage?: string
+  outputLanguage?: string;
   /** Override config */
-  config?: Partial<TestBenchConfig>
+  config?: Partial<TestBenchConfig>;
   /** Dry run (no actual execution) */
-  dryRun?: boolean
+  dryRun?: boolean;
 }
 
 export interface TestRunResponse {
   /** Run ID */
-  id: string
+  id: string;
   /** Test bench ID */
-  testBenchId: string
+  testBenchId: string;
   /** Run status */
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+  status: "pending" | "running" | "completed" | "failed" | "cancelled";
   /** Progress percentage */
-  progress: number
+  progress: number;
   /** Total tests */
-  totalTests: number
+  totalTests: number;
   /** Completed tests */
-  completedTests: number
+  completedTests: number;
   /** Failed tests */
-  failedTests: number
+  failedTests: number;
   /** Started timestamp */
-  startedAt?: string
+  startedAt?: string;
   /** Completed timestamp */
-  completedAt?: string
+  completedAt?: string;
   /** Results */
-  results?: TestResult[]
+  results?: TestResult[];
 }
 
 export interface TestRunProgress {
   /** Run ID */
-  runId: string
+  runId: string;
   /** Current test index */
-  currentTestIndex: number
+  currentTestIndex: number;
   /** Total tests */
-  totalTests: number
+  totalTests: number;
   /** Current test ID */
-  currentTestId?: string
+  currentTestId?: string;
   /** Current test status */
-  currentTestStatus: 'pending' | 'running' | 'completed' | 'failed'
+  currentTestStatus: "pending" | "running" | "completed" | "failed";
   /** Tests completed so far */
-  completedTests: number
+  completedTests: number;
   /** Tests failed so far */
-  failedTests: number
+  failedTests: number;
 }
 
 // ============================================================================
@@ -225,38 +226,38 @@ export interface TestRunProgress {
 
 export interface BatchTestOptions {
   /** Batch size */
-  batchSize: number
+  batchSize: number;
   /** Delay between batches in ms */
-  batchDelayMs: number
+  batchDelayMs: number;
   /** Concurrency limit */
-  concurrency: number
+  concurrency: number;
   /** Retry attempts on failure */
-  retryAttempts: number
+  retryAttempts: number;
   /** Timeout per test in ms */
-  timeoutMs: number
+  timeoutMs: number;
 }
 
 export interface BatchTestResult {
   /** Total variants tested */
-  totalVariants: number
+  totalVariants: number;
   /** Successful tests */
-  successfulTests: number
+  successfulTests: number;
   /** Failed tests */
-  failedTests: number
+  failedTests: number;
   /** Skipped tests */
-  skippedTests: number
+  skippedTests: number;
   /** Average score */
-  avgScore: number
+  avgScore: number;
   /** Pass rate percentage */
-  passRate: number
+  passRate: number;
   /** Failed variant IDs */
-  failedVariantIds: string[]
+  failedVariantIds: string[];
   /** Timing data */
   timing: {
-    totalDurationMs: number
-    avgTestDurationMs: number
-    maxTestDurationMs: number
-  }
+    totalDurationMs: number;
+    avgTestDurationMs: number;
+    maxTestDurationMs: number;
+  };
 }
 
 // ============================================================================
@@ -265,31 +266,31 @@ export interface BatchTestResult {
 
 export interface VersionComparison {
   /** Base prompt ID */
-  basePromptId: string
+  basePromptId: string;
   /** Compared prompt ID */
-  comparePromptId: string
+  comparePromptId: string;
   /** Test bench ID */
-  testBenchId: string
+  testBenchId: string;
   /** Results comparison */
   results: {
-    base: TestResult[]
-    compare: TestResult[]
-    differences: TestComparisonDiff[]
-  }
+    base: TestResult[];
+    compare: TestResult[];
+    differences: TestComparisonDiff[];
+  };
 }
 
 export interface TestComparisonDiff {
   /** Variant ID */
-  variantId: string
+  variantId: string;
   /** Score difference (compare - base) */
-  scoreDiff: number
+  scoreDiff: number;
   /** Verdict change */
   verdictChange?: {
-    from: 'pass' | 'revise' | 'fail'
-    to: 'pass' | 'revise' | 'fail'
-  }
+    from: "pass" | "revise" | "fail";
+    to: "pass" | "revise" | "fail";
+  };
   /** Whether score improved */
-  improved: boolean
+  improved: boolean;
 }
 
 // ============================================================================
@@ -298,29 +299,29 @@ export interface TestComparisonDiff {
 
 export interface TestBenchMetrics {
   /** Pass rate percentage */
-  passRate: number
+  passRate: number;
   /** Average score */
-  avgScore: number
+  avgScore: number;
   /** Total tests */
-  totalTests: number
+  totalTests: number;
   /** Passed tests */
-  passedTests: number
+  passedTests: number;
   /** Failed tests */
-  failedTests: number
+  failedTests: number;
   /** Skipped tests */
-  skippedTests: number
+  skippedTests: number;
   /** Total duration in ms */
-  totalDurationMs: number
+  totalDurationMs: number;
   /** Average test duration in ms */
-  avgTestDurationMs: number
+  avgTestDurationMs: number;
   /** Token usage */
   tokens: {
-    totalInput: number
-    totalOutput: number
-    total: number
-  }
+    totalInput: number;
+    totalOutput: number;
+    total: number;
+  };
   /** Dimension scores */
-  dimensionScores: Record<string, { avg: number; min: number; max: number }>
+  dimensionScores: Record<string, { avg: number; min: number; max: number }>;
 }
 
 // ============================================================================
@@ -329,25 +330,25 @@ export interface TestBenchMetrics {
 
 export interface LibraryTestCase {
   /** Test case ID */
-  id: string
+  id: string;
   /** Test case name */
-  name: string
+  name: string;
   /** Test case description */
-  description?: string
+  description?: string;
   /** Input data */
-  input: TestVariant
+  input: TestVariant;
   /** Expected output */
-  expectedOutput: string
+  expectedOutput: string;
   /** Prompt ID this test case applies to */
-  targetPromptId?: string
+  targetPromptId?: string;
   /** Tags */
-  tags?: string[]
+  tags?: string[];
   /** Difficulty level */
-  difficulty?: 'easy' | 'medium' | 'hard'
+  difficulty?: "easy" | "medium" | "hard";
   /** Category */
-  category?: string
+  category?: string;
   /** Last validated */
-  lastValidated?: string
+  lastValidated?: string;
 }
 
 // ============================================================================
@@ -356,19 +357,19 @@ export interface LibraryTestCase {
 
 export interface TestBenchmarkSession {
   /** Unique identifier */
-  id: string
+  id: string;
   /** Session name */
-  name: string
+  name: string;
   /** Test variants */
-  variants: TestVariant[]
+  variants: TestVariant[];
   /** Test results */
-  results: TestResult[]
+  results: TestResult[];
   /** Current status */
-  status: 'idle' | 'running' | 'completed' | 'failed' | 'archived'
+  status: "idle" | "running" | "completed" | "failed" | "archived";
   /** Creation timestamp */
-  createdAt: string
+  createdAt: string;
   /** Completion timestamp */
-  completedAt?: string
+  completedAt?: string;
   /** Error message if failed */
-  error?: string
+  error?: string;
 }
