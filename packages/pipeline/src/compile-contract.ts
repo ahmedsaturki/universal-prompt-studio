@@ -12,9 +12,11 @@ import {
   getTarget,
   listTargetIds,
   lintPrompt,
+  diffPrompts,
   emitHarnessArtifact,
   type HarnessArtifact,
   type HarnessFormat,
+  type PromptDiff,
   type PromptIR,
   type PromptLintResult,
 } from "@prompt-studio/core";
@@ -44,6 +46,15 @@ export interface CompilePromptOptions {
 
   /** Override the lint economy limit */
   maxWords?: number;
+
+  /**
+   * Answers to the blocking questions (guided mode). Keys may be semantic
+   * (goal, audience, success, format, constraint) or the question id.
+   */
+  answers?: Record<string, string>;
+
+  /** Term mapping applied to the rendered prompt (brand/domain vocabulary) */
+  glossary?: Array<{ from: string; to: string }>;
 }
 
 export interface CompilePromptResult {
@@ -68,6 +79,9 @@ export interface UnderstandPromptResult {
 }
 
 export interface ImprovePromptResult extends CompilePromptResult {
+  /** Structural difference between the two versions */
+  changes: PromptDiff;
+
   /** Rendered prompt before the feedback was applied */
   before: string;
 
@@ -118,6 +132,89 @@ function questionsFromIR(ir: PromptIR): BlockingQuestion[] {
       hasDefault: gap.defaultValue !== undefined && gap.defaultValue !== "",
       defaultValue: gap.defaultValue,
     }));
+}
+
+/**
+ * Apply answers to the blocking questions. Answers are authoritative: they
+ * override an extracted field, and the resolved gap is removed so the caller
+ * sees only what is still open.
+ */
+function applyAnswers(
+  ir: PromptIR,
+  answers: Record<string, string> | undefined,
+): PromptIR {
+  if (!answers) return ir;
+  const entries = Object.entries(answers).filter(([, value]) =>
+    Boolean(value && value.trim()),
+  );
+  if (entries.length === 0) return ir;
+
+  const intent = { ...ir.intent, constraints: [...ir.intent.constraints] };
+  const resolvedKeys: string[] = [];
+
+  for (const [rawKey, rawValue] of entries) {
+    const value = rawValue.trim();
+    const key = rawKey.toLowerCase();
+    resolvedKeys.push(key);
+
+    if (/goal|هدف|objective/.test(key)) {
+      intent.goal = value;
+    } else if (/audience|جمهور|reader/.test(key)) {
+      intent.audience = value;
+    } else if (/success|نجاح|criteria|done/.test(key)) {
+      intent.successCriteria = value;
+    } else if (/format|صيغة|output/.test(key)) {
+      intent.constraints.push({
+        description: `Output format: ${value}`,
+        source: "user",
+        confidence: 1,
+      });
+    } else if (/constraint|قيود|restrict|limit/.test(key)) {
+      intent.constraints.push({
+        description: value,
+        source: "user",
+        confidence: 1,
+      });
+    } else {
+      intent.constraints.push({
+        description: `Clarification (${rawKey}): ${value}`,
+        source: "user",
+        confidence: 1,
+      });
+    }
+  }
+
+  intent.knownUnknowns = ir.intent.knownUnknowns.filter((gap) => {
+    const description = gap.description.toLowerCase();
+    return !resolvedKeys.some((key) => description.includes(key));
+  });
+
+  return {
+    ...ir,
+    intent,
+    tags: { ...ir.tags, answered_gaps: String(entries.length) },
+  };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Apply the caller's glossary to the rendered prompt. */
+function applyGlossary(
+  text: string,
+  glossary: Array<{ from: string; to: string }> | undefined,
+): string {
+  if (!glossary || glossary.length === 0) return text;
+  let result = text;
+  for (const term of glossary) {
+    if (!term.from) continue;
+    result = result.replace(
+      new RegExp(escapeRegExp(term.from), "gi"),
+      term.to,
+    );
+  }
+  return result;
 }
 
 function makeContext(
@@ -172,12 +269,19 @@ export async function compilePrompt(
     context,
   );
 
+  // Guided loop: answers are merged before rendering, so the compiled prompt
+  // reflects the clarification instead of merely listing the gap.
+  const withAnswers = applyAnswers(understood.ir, options.answers);
+
   const compiled = await compileStage.run(
-    { ir: understood.ir, traceId: context.traceId, input: trimmed },
+    { ir: withAnswers, traceId: context.traceId, input: trimmed },
     context,
   );
 
-  const rendered = compiled.ir.rendered || "";
+  const rendered = applyGlossary(
+    compiled.ir.rendered || "",
+    options.glossary,
+  );
   const lint = lintPrompt(rendered, { maxWords: options.maxWords });
 
   return {
@@ -276,6 +380,7 @@ export async function improvePrompt(
     ir: revised.ir,
     rendered: after,
     lint: lintAfter,
+    changes: diffPrompts(before, after),
     before,
     after,
     feedback,

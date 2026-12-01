@@ -1,6 +1,6 @@
 {
   "name": "@prompt-studio/storage",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json --outDir dist"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core"
+    "@prompt-studio/core": "0.1.8"
   },
   "devDependencies": {}
 }

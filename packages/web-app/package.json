@@ -1,6 +1,6 @@
 {
   "name": "@prompt-studio/web-app",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -14,7 +14,7 @@
     "test": "node dist/test/run-tests.js"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core",
+    "@prompt-studio/core": "0.1.8",
     "immer": "^11.2.13",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

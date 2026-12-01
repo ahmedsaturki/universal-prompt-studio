@@ -115,6 +115,22 @@ export type {
 } from "./project-instructions.js";
 export { buildProjectInstructions } from "./project-instructions.js";
 
+// Deterministic prompt diff
+export type { DimensionChange, PromptDiff } from "./diff.js";
+export { diffPrompts } from "./diff.js";
+
+// Token estimation and multi-harness bundles
+export type {
+  TokenEstimate,
+  HarnessBundle,
+  HarnessBundleEntry,
+} from "./tokens.js";
+export {
+  DEFAULT_TOKEN_BUDGET,
+  estimateTokens,
+  buildHarnessBundle,
+} from "./tokens.js";
+
 // Export renderers (Phase 4)
 export type { ExportFormat, ExportOptions, ExportResult } from "./export.js";
 export {

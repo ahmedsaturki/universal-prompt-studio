@@ -1,0 +1,25 @@
+{
+  "name": "@prompt-studio/cli",
+  "version": "0.1.8",
+  "description": "Command line for Universal Prompt Studio: compile plain language into prompts, lint them, and install harness files.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "prompt-studio": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@prompt-studio/core": "0.1.8",
+    "@prompt-studio/pipeline": "0.1.8"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

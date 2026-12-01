@@ -1,6 +1,6 @@
 {
   "name": "@prompt-studio/evaluation",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",
@@ -15,7 +15,7 @@
     "run:eval": "node dist/run-eval.js"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core",
-    "@prompt-studio/pipeline": "file:../pipeline"
+    "@prompt-studio/core": "0.1.8",
+    "@prompt-studio/pipeline": "0.1.8"
   }
 }

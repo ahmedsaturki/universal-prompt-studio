@@ -22,9 +22,9 @@
     "test:endpoints": "set RATE_LIMIT_MAX_REQUESTS=100000&& set RATE_LIMIT_BURST_LIMIT=100000&& node --experimental-strip-types --test --test-force-exit tests/endpoint-tests/*.test.ts"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core",
-    "@prompt-studio/pipeline": "file:../pipeline",
-    "@prompt-studio/storage": "file:../storage",
+    "@prompt-studio/core": "0.1.8",
+    "@prompt-studio/pipeline": "0.1.8",
+    "@prompt-studio/storage": "0.1.8",
     "express": "^4.21.0",
     "helmet": "^7.1.0",
     "cors": "^2.8.5"

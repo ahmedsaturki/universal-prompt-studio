@@ -7,7 +7,10 @@
  */
 
 import type { Issue, DeterministicCheckResult, PromptIR } from "./ir.js";
-import { runDeterministicChecks } from "./checks.js";
+import {
+  DEFAULT_DETERMINISTIC_CHECKS,
+  runDeterministicChecks,
+} from "./checks.js";
 
 // ============================================================================
 // Rules (data, not code branches)
@@ -191,7 +194,11 @@ export interface LintOptions {
 // Implementation
 // ============================================================================
 
-const CRITICAL_CHECK_IDS = new Set(["unfilled_placeholders", "malformed_xml"]);
+const CRITICAL_CHECK_IDS = new Set([
+  "unfilled_placeholders",
+  "malformed_xml",
+  "prompt_injection",
+]);
 
 function textOf(content: string | PromptIR): string {
   return typeof content === "string" ? content : content.rendered || "";
@@ -280,6 +287,11 @@ export function lintPrompt(
   const failedChecks = deterministic.filter((check) => !check.passed);
 
   for (const check of failedChecks) {
+    // Informational checks stay visible in `deterministic` but do not clutter
+    // the actionable issue list.
+    if (DEFAULT_DETERMINISTIC_CHECKS[check.checkId]?.severity === "info") {
+      continue;
+    }
     issues.push({
       dimension: "hygiene",
       severity: CRITICAL_CHECK_IDS.has(check.checkId) ? "error" : "warning",

@@ -1,6 +1,6 @@
 {
   "name": "prompt-studio-mcp",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -13,9 +13,9 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core",
-    "@prompt-studio/pipeline": "file:../pipeline",
-    "@prompt-studio/storage": "file:../storage",
+    "@prompt-studio/core": "0.1.8",
+    "@prompt-studio/pipeline": "0.1.8",
+    "@prompt-studio/storage": "0.1.8",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^3.23.8"
   }

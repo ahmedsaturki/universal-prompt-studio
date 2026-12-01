@@ -167,9 +167,13 @@ function formatProvenance(links: ProvenanceLink[] | undefined): string {
 }
 
 /**
- * Build the fully-rendered prompt for a target using ALL IR fields.
+ * Build the fully-rendered prompt for a target using ALL IR fields, and record
+ * a real span for every section so provenance answers "why is this here?".
  */
-function buildRenderedPrompt(ir: PromptIR, target: TargetDefinition): string {
+export function buildRenderedPromptWithProvenance(
+  ir: PromptIR,
+  target: TargetDefinition,
+): { rendered: string; provenance: ProvenanceLink[] } {
   const intent = ir.intent;
 
   // Core variables for the target template.
@@ -177,8 +181,10 @@ function buildRenderedPrompt(ir: PromptIR, target: TargetDefinition): string {
     context: intent.audience ? `Audience: ${intent.audience}` : "User context",
     task: intent.goal || "Task description",
     goal: intent.goal || "Goal statement",
-    audience: intent.audience || "Target audience",
-    success_criteria: intent.successCriteria || "Success criteria",
+    audience: intent.audience || "Not specified",
+    success_criteria:
+      intent.successCriteria ||
+      "Not specified. Ask the requester how success will be measured.",
     output_format: "Follow the requested output format",
     constraints_section: "",
     situation: intent.goal || "Situation description",
@@ -205,43 +211,98 @@ function buildRenderedPrompt(ir: PromptIR, target: TargetDefinition): string {
 
   const renderedTemplate = renderTemplate(target.template, variables);
 
-  // === ENRICHMENT SECTIONS (all IR fields) ===
-  const sections: string[] = [];
+  const chunks: string[] = [renderedTemplate];
+  let cursor = renderedTemplate.length;
 
-  sections.push("## Hard Constraints");
-  sections.push(formatConstraints(intent.constraints));
+  const provenance: ProvenanceLink[] = [
+    {
+      span: [0, renderedTemplate.length],
+      source: "input",
+      sourceRef: ir.sourceHash || "input",
+      confidence: 1.0,
+      explanation: `Rendered from the '${target.id}' target template using the extracted intent`,
+    },
+  ];
 
-  sections.push("\n## Preferences");
-  sections.push(formatPreferences(intent.preferences));
+  const addSection = (
+    title: string,
+    body: string,
+    sourceRef: string,
+    explanation: string,
+  ): void => {
+    const block = `${title}\n${body}`;
+    const start = cursor + 2; // joined with "\n\n"
+    const end = start + block.length;
+    chunks.push(block);
+    provenance.push({
+      span: [start, end],
+      source: "inference",
+      sourceRef,
+      confidence: 0.9,
+      explanation,
+    });
+    cursor = end;
+  };
 
-  sections.push("\n## Non-Goals (Explicitly Out of Scope)");
-  if (intent.nonGoals && intent.nonGoals.length > 0) {
-    sections.push(formatList(intent.nonGoals, "- No non-goals specified"));
-  } else {
-    sections.push("- No non-goals specified");
-  }
+  addSection(
+    "## Hard Constraints",
+    formatConstraints(intent.constraints),
+    "intent.constraints",
+    "Hard constraints extracted from the user's own sentences",
+  );
+  addSection(
+    "## Preferences",
+    formatPreferences(intent.preferences),
+    "intent.preferences",
+    "Soft preferences detected in the request",
+  );
+  addSection(
+    "## Non-Goals (Explicitly Out of Scope)",
+    intent.nonGoals && intent.nonGoals.length > 0
+      ? formatList(intent.nonGoals, "- No non-goals specified")
+      : "- No non-goals specified",
+    "intent.nonGoals",
+    "Scope limits stated by the user",
+  );
+  addSection(
+    "## Known Unknowns",
+    formatKnownUnknowns(intent.knownUnknowns),
+    "intent.knownUnknowns",
+    "Gaps identified by the understand stage",
+  );
+  addSection(
+    "## Contradictions",
+    formatContradictions(intent.contradictions),
+    "intent.contradictions",
+    "Conflicting directives found in the request",
+  );
+  addSection(
+    "## Anticipated Failure Modes",
+    formatFailureModes(intent.failureModes),
+    "intent.failureModes",
+    "Failure modes derived from the request's domain",
+  );
+  addSection(
+    "## Target-Specific Constraints",
+    formatTargetConstraints(target.constraints),
+    `target.${target.id}`,
+    "Constraints imposed by the selected output target",
+  );
+  addSection(
+    "## Model Routing",
+    formatModelRoute(ir.compileRoute),
+    "compileRoute",
+    "Routing metadata recorded on the IR (informational)",
+  );
 
-  sections.push("\n## Known Unknowns");
-  sections.push(formatKnownUnknowns(intent.knownUnknowns));
+  return { rendered: chunks.join("\n\n").trim(), provenance };
+}
 
-  sections.push("\n## Contradictions");
-  sections.push(formatContradictions(intent.contradictions));
-
-  sections.push("\n## Anticipated Failure Modes");
-  sections.push(formatFailureModes(intent.failureModes));
-
-  sections.push("\n## Target-Specific Constraints");
-  sections.push(formatTargetConstraints(target.constraints));
-
-  sections.push("\n## Model Routing");
-  sections.push(formatModelRoute(ir.compileRoute));
-
-  sections.push("\n## Provenance Tracking");
-  sections.push(formatProvenance(ir.provenance));
-
-  const enrichment = sections.join("\n");
-
-  return [renderedTemplate, enrichment].join("\n\n").trim();
+/**
+ * Build the fully-rendered prompt for a target using ALL IR fields.
+ */
+function buildRenderedPrompt(ir: PromptIR, target: TargetDefinition): string {
+  return buildRenderedPromptWithProvenance(ir, target).rendered;
 }
 
 /**
@@ -259,26 +320,15 @@ export const compileStage = {
     // Resolve the target definition. Prefer the IR target, fall back to chat.
     const target = MVP_TARGETS[ir.target?.id] || MVP_TARGETS.chat_completion;
 
-    // Render the target-specific prompt using ALL IR fields.
-    const rendered = buildRenderedPrompt(ir, target);
-
-    // Build provenance for the rendered output.
-    const provenance: ProvenanceLink[] = [
-      {
-        span: [0, rendered.length],
-        source: "input",
-        sourceRef: ir.sourceHash || "input",
-        confidence: 1.0,
-        explanation: "Rendered from the compiled target template",
-      },
-      {
-        span: [0, rendered.length],
-        source: "inference",
-        sourceRef: "compile_stage",
-        confidence: 0.9,
-        explanation: "Enriched with IR intent, constraints, and metadata",
-      },
-    ];
+    // Render the target-specific prompt using ALL IR fields, recording a real
+    // span per section so provenance can answer "why is this line here?".
+    const renderedWithProvenance = buildRenderedPromptWithProvenance(
+      ir,
+      target,
+    );
+    const rendered = renderedWithProvenance.rendered;
+    const provenance: ProvenanceLink[] =
+      renderedWithProvenance.provenance;
 
     const updatedAt = new Date().toISOString();
 

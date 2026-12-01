@@ -181,6 +181,23 @@ function detectHighStakes(input: string): string[] {
 }
 
 /**
+ * Stop markers that belong to other intent fields. A goal line such as
+ * "I want X. Success criteria: Y" must not swallow the criteria.
+ */
+const GOAL_STOP_MARKERS =
+  /\b(success criteria|output format|constraints?|audience|tone|length limit)\b\s*:|(معيار النجاح|صيغة المخرج|القيود|الجمهور)\s*:/i;
+
+function trimGoal(value: string): string {
+  const match = GOAL_STOP_MARKERS.exec(value);
+  if (!match || match.index === 0) return value.trim();
+  const trimmed = value
+    .slice(0, match.index)
+    .replace(/[.،;\s]+$/, "")
+    .trim();
+  return trimmed.length > 0 ? trimmed : value.trim();
+}
+
+/**
  * Extract goal from input
  */
 function extractGoal(input: string): string {
@@ -839,7 +856,7 @@ export const understandStage = {
       ? extractArabicSignals(rawInput)
       : undefined;
 
-    const goal = arabic?.goal || extractGoal(rawInput);
+    const goal = trimGoal(arabic?.goal || extractGoal(rawInput));
     const audience = arabic?.audience || extractAudience(rawInput);
     const successCriteria =
       arabic?.successCriteria || extractSuccessCriteria(rawInput);

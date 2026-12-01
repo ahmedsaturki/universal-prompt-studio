@@ -18,7 +18,7 @@
     "improve": "node scripts/improve.mjs"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core",
-    "@prompt-studio/pipeline": "file:../pipeline"
+    "@prompt-studio/core": "0.1.8",
+    "@prompt-studio/pipeline": "0.1.8"
   }
 }

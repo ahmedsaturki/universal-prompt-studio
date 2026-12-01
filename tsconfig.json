@@ -6,15 +6,36 @@
     "rootDir": "."
   },
   "references": [
-    { "path": "./packages/core" },
-    { "path": "./packages/shared" },
-    { "path": "./packages/storage" },
-    { "path": "./packages/pipeline" },
-    { "path": "./packages/api" },
-    { "path": "./packages/skill" },
-    { "path": "./packages/evaluation" },
-    { "path": "./packages/mcp-server" },
-    { "path": "./packages/web-app" }
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/shared"
+    },
+    {
+      "path": "./packages/storage"
+    },
+    {
+      "path": "./packages/pipeline"
+    },
+    {
+      "path": "./packages/cli"
+    },
+    {
+      "path": "./packages/api"
+    },
+    {
+      "path": "./packages/skill"
+    },
+    {
+      "path": "./packages/evaluation"
+    },
+    {
+      "path": "./packages/mcp-server"
+    },
+    {
+      "path": "./packages/web-app"
+    }
   ],
   "files": []
 }

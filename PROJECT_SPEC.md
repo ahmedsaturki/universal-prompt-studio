@@ -191,10 +191,26 @@ npm run start:api
 
 #### 4. عبر CLI
 ```bash
-# بناء المشروع
 npm run build
-# تشغيل الاختبارات
-npm run test
+node packages/cli/dist/index.js --help
+
+# تجميع
+echo "I want a launch plan for a coffee shop" | node packages/cli/dist/index.js compile --target chat_completion
+
+# فحص مع بوابة
+echo "make me something good" | node packages/cli/dist/index.js lint --min-score 60   # exit 2
+
+# تحسين
+node packages/cli/dist/index.js improve CLAUDE.md --feedback "more concrete"
+
+# تثبيت ملف الـharness في مكانه
+node packages/cli/dist/index.js install --harness claude_md --dir . --dry-run
+
+# تصدير كل الصيغ + manifest
+node packages/cli/dist/index.js export --all --dir out
+
+# بوابة CI على ملفات الـprompts في المستودع
+node packages/cli/dist/index.js lint-repo --min-score 65
 ```
 
 ### Build Commands
@@ -499,13 +515,45 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - **Behaviour:** the `understand` stage merges Arabic signals (goal, audience, success criteria, constraints, output format) with the English extractor. Bilingual extraction, not a translation pass.
 - **Lint** recognises Arabic structure markers; `ar` is a supported API language.
 
+## Phase 15: CLI + publishable packaging ✅ (2026-12-01)
+
+- **New package:** `packages/cli` with `bin: { "prompt-studio": "dist/index.js" }`.
+- **Commands:** `compile`, `lint`, `improve`, `export`, `export --all` (bundle + manifest + token estimates), `install` (writes the file where the harness reads it, dry-run, backup), `lint-repo` (CI gate with `--min-score`, exit 2 on failure).
+- **Packaging:** internal dependencies changed from `file:../x` (unpublishable) to the workspace version `0.1.8`; all packages aligned to `0.1.8`; `@prompt-studio/cli` added to the build graph. `npm install` links the workspaces and the build stays clean.
+- **No model, no server:** every command runs locally and deterministically.
+
+## Phase 16: Guided loop closed ✅ (2026-12-01)
+
+- `compilePrompt(input, { answers })`: answers override extracted fields (goal, audience, success, format), unknown keys become explicit user constraints, and resolved gaps are removed from `knownUnknowns` (`tags.answered_gaps`).
+- `glossary: [{ from, to }]` maps brand/domain vocabulary onto the rendered prompt.
+- Goal extraction no longer swallows other fields: a goal line is cut at `Success criteria:` / `Output format:` / `Constraints:` (English + Arabic).
+- Compile fallbacks no longer invent facts: missing success criteria render as *“Not specified. Ask the requester…”*, missing audience as *“Not specified”*.
+
+## Phase 17: Diff, token budgets, bundles ✅ (2026-12-01)
+
+- `packages/core/src/diff.ts`: `diffPrompts` reports score delta, added/lost dimensions, and changed lines. `improvePrompt` now returns `changes`.
+- `packages/core/src/tokens.ts`: conservative `estimateTokens` (documented heuristic) and `buildHarnessBundle` (all six artifacts + per-file token estimates).
+
+## Phase 18: Security checks ✅ (2026-12-01)
+
+- **Instruction override** (`prompt_injection`, critical): English + Arabic override phrases, hidden instructions inside HTML comments. A finding forces `fail`.
+- **Exfiltration** (`data_exfiltration`, warning): secrets in URLs, base64/atob around secrets, `curl`, “send … to webhook”.
+- Both run inside `runDeterministicChecks`, so the lint, MCP, skill and REST critique all inherit them.
+
+## Phase 19: Real provenance spans ✅ (2026-12-01)
+
+- `buildRenderedPromptWithProvenance` records a span per section (`intent.constraints`, `intent.preferences`, `target.<id>`, …) instead of the previous whole-document placeholder spans.
+- Every span is inside the rendered text and maps a section back to the IR field that produced it.
+- Info-level deterministic checks no longer clutter the actionable issue list (they remain in `deterministic`).
+
 ## Verified status (2026-12-01)
 
 ### What was verified
 - `npm run build` (`tsc -b`) — clean, exit 0.
-- Test suite (30 files, excluding the pre-existing `sse-compile-stream` hang) — **516 / 516 passed, 182 suites, 0 failed, ~17s**, exit 0.
+- Test suite (34 files, excluding the pre-existing `sse-compile-stream` hang) — **538 / 538 passed, 191 suites, 0 failed, ~14s**, exit 0.
 - Command: `RATE_LIMIT_MAX_REQUESTS=100000 RATE_LIMIT_BURST_LIMIT=100000 node --test --test-force-exit --test-timeout=120000 <files>`
-- New coverage: `packages/core/tests/lint.test.ts`, `harness.test.ts`, `no-network.test.ts`, `packages/pipeline/tests/compile-contract.test.ts`.
+- New coverage: `lint`, `harness`, `no-network`, `diff`, `tokens`, `security-checks` (core) and `compile-contract`, `guided-loop` (pipeline).
+- CLI smoke test (real runs): `--help`, `compile` from stdin, `lint --min-score` returning exit 2, `export --all` writing 6 files + manifest, `install --dry-run`.
 
 ### What was NOT verified
 - Web UI flows (no browser check was performed in this change).
@@ -515,8 +563,8 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ### Known gaps (deliberate, not hidden)
 - The 283 × 3 persona copies in `.claude/agents`, `.opencode/agents`, `.dsh/skills` (849 files) are **still duplicated**; the single-source generator is not built yet.
-- `packages/web-app/src/stores/authStore.ts` calls `/api/auth/login`, which the API does not implement.
-- The web app does not yet expose lint, harness export, or blocking questions.
+- The web app does not yet expose lint, harness export, or blocking questions (the API, MCP, skill and CLI do).
+- `authStore` is now local-only (no accounts exist); the editor greets a local profile. It is not a security boundary.
 - CI references `npm run lighthouse` and `coverage/lcov.info`, which this repository does not produce.
 - Storage is file/JSON with no multi-user isolation.
 
@@ -581,10 +629,26 @@ const file = exportForHarness(compiled.ir, "claude_md");
 
 #### 4. عبر CLI
 ```bash
-# بناء المشروع
 npm run build
-# تشغيل الاختبارات
-npm run test
+node packages/cli/dist/index.js --help
+
+# تجميع
+echo "I want a launch plan for a coffee shop" | node packages/cli/dist/index.js compile --target chat_completion
+
+# فحص مع بوابة
+echo "make me something good" | node packages/cli/dist/index.js lint --min-score 60   # exit 2
+
+# تحسين
+node packages/cli/dist/index.js improve CLAUDE.md --feedback "more concrete"
+
+# تثبيت ملف الـharness في مكانه
+node packages/cli/dist/index.js install --harness claude_md --dir . --dry-run
+
+# تصدير كل الصيغ + manifest
+node packages/cli/dist/index.js export --all --dir out
+
+# بوابة CI على ملفات الـprompts في المستودع
+node packages/cli/dist/index.js lint-repo --min-score 65
 ```
 
 ### Environment Setup (Web App)

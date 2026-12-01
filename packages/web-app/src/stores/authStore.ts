@@ -118,37 +118,30 @@ export const useAuthStore = create<AuthState & RateLimitState & AuthActions>()(
           set({ isLoading: true, error: null });
 
           try {
-            // TODO: Replace with actual API call
-            const response = await fetch("/api/auth/login", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(credentials),
-            });
-
-            if (!response.ok) {
-              throw new Error("Login failed");
+            // The API has no user accounts (it authenticates with sk_ keys).
+            // Signing in creates a local profile so the editor can greet the
+            // user. Nothing is sent over the network.
+            const email = credentials.email?.trim() ?? "";
+            if (!email.includes("@")) {
+              throw new Error("Enter a valid email address.");
             }
 
-            const data = await response.json();
-
             set({
-              user: data.user,
+              user: {
+                id: `local_${email}`,
+                email,
+                name: email.split("@")[0],
+                createdAt: new Date().toISOString(),
+              },
               isAuthenticated: true,
               isLoading: false,
               error: null,
             });
-
-            // Update rate limit from response headers
-            const rateLimit = getRateLimitFromHeaders(response);
-            if (rateLimit) {
-              set({ status: rateLimit });
-            }
           } catch (err) {
             set({
               error: err instanceof Error ? err.message : "Unknown error",
               isLoading: false,
             });
-            throw err;
           }
         },
 
@@ -164,35 +157,14 @@ export const useAuthStore = create<AuthState & RateLimitState & AuthActions>()(
         },
 
         fetchUser: async () => {
-          set({ isLoading: true, error: null });
-
-          try {
-            const response = await fetch("/api/auth/me", {
-              headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`,
-              },
-            });
-
-            if (!response.ok) {
-              throw new Error("Failed to fetch user");
-            }
-
-            const data = await response.json();
-
-            set({
-              user: data.user,
-              isAuthenticated: true,
-              isLoading: false,
-              error: null,
-            });
-          } catch (err) {
-            set({
-              error: err instanceof Error ? err.message : "Unknown error",
-              isLoading: false,
-              isAuthenticated: false,
-            });
-            throw err;
-          }
+          // Local profile only: there is no session endpoint to call.
+          const user = get().user;
+          set({
+            user,
+            isAuthenticated: user !== null,
+            isLoading: false,
+            error: null,
+          });
         },
 
         clearError: () => {
@@ -214,17 +186,10 @@ export const useAuthStore = create<AuthState & RateLimitState & AuthActions>()(
           set({ isFetching: true });
 
           try {
-            // Check a lightweight endpoint for rate limit headers
-            const response = await fetch("/api/health", { method: "HEAD" });
-            const rateLimit = getRateLimitFromHeaders(response);
-
-            if (rateLimit) {
-              set({ status: rateLimit });
-              const warning = createRateLimitWarning(rateLimit);
-              set({ warning });
-            }
-          } catch (err) {
-            console.error("Rate limit check failed:", err);
+            // The app runs locally with no server-side quota to poll, so the
+            // local estimate is the source of truth.
+            const status = get().status ?? DEFAULT_RATE_LIMIT;
+            set({ status, warning: createRateLimitWarning(status) });
           } finally {
             set({ isFetching: false });
           }

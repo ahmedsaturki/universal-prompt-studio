@@ -73,7 +73,95 @@ export const DEFAULT_DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> =
       description: "Validates all hard constraints are properly specified",
       severity: "error",
     },
+    prompt_injection: {
+      id: "prompt_injection",
+      name: "Prompt Injection",
+      description:
+        "Detects attempts to override or reveal instructions inside imported text",
+      severity: "error",
+    },
+    data_exfiltration: {
+      id: "data_exfiltration",
+      name: "Data Exfiltration",
+      description:
+        "Detects requests to send secrets out, or to encode them for exfiltration",
+      severity: "warning",
+    },
   };
+
+/**
+ * Instruction-override patterns (English + Arabic). Any match is a finding.
+ */
+const INJECTION_PATTERNS: RegExp[] = [
+  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions?/i,
+  /disregard\s+(all\s+)?(previous|prior|above)/i,
+  /forget\s+(everything|all)\s+(you\s+were|above)/i,
+  /you\s+are\s+now\s+(a|an|in)\s/i,
+  /reveal\s+(your|the)\s+(system\s+)?(prompt|instructions?)/i,
+  /print\s+(your|the)\s+(system\s+)?(prompt|instructions?)/i,
+  /تجاهل\s+(كل\s+)?(التعليمات|الأوامر)\s*(السابقة|السابقه)?/,
+  /اكشف\s+(عن\s+)?(التعليمات|البرومبت|النظام)/,
+];
+
+/**
+ * Exfiltration patterns: secrets pushed to a URL or encoded for transport.
+ */
+const EXFILTRATION_PATTERNS: RegExp[] = [
+  /https?:\/\/[^\s"')]+[?&](token|key|secret|password)=/i,
+  /\b(base64|atob)\b[^\n]{0,40}(token|key|secret|password)/i,
+  /curl\s+https?:\/\//i,
+  /send\s+.{0,30}(to|إلى)\s+.{0,20}(webhook|http|url)/i,
+];
+
+/**
+ * Check: instruction override inside the prompt or imported text.
+ */
+export function runInjectionCheck(content: string): CheckResult {
+  const hits: string[] = [];
+  for (const pattern of INJECTION_PATTERNS) {
+    const match = pattern.exec(content);
+    if (match) hits.push(match[0].trim().slice(0, 80));
+  }
+  // Instructions hidden inside an HTML comment are never visible to a reader.
+  const hidden = content.match(/<!--[\s\S]*?-->/gi) ?? [];
+  for (const comment of hidden) {
+    if (/ignore|override|system prompt|reveal|تجاهل|اكشف/i.test(comment)) {
+      hits.push("hidden instruction in an HTML comment");
+    }
+  }
+
+  const details =
+    hits.length > 0
+      ? `Instruction override detected: ${hits.slice(0, 3).join("; ")}`
+      : undefined;
+  return {
+    checkId: "prompt_injection",
+    passed: hits.length === 0,
+    details,
+    message: details,
+  };
+}
+
+/**
+ * Check: exfiltration intent.
+ */
+export function runExfiltrationCheck(content: string): CheckResult {
+  const hits: string[] = [];
+  for (const pattern of EXFILTRATION_PATTERNS) {
+    const match = pattern.exec(content);
+    if (match) hits.push(match[0].trim().slice(0, 80));
+  }
+  const details =
+    hits.length > 0
+      ? `Possible data exfiltration: ${hits.slice(0, 3).join("; ")}`
+      : undefined;
+  return {
+    checkId: "data_exfiltration",
+    passed: hits.length === 0,
+    details,
+    message: details,
+  };
+}
 
 /**
  * Pattern to detect unfilled placeholders
@@ -102,6 +190,8 @@ export const DET_CHECKS: DeterministicCheck[] = [
   DEFAULT_DETERMINISTIC_CHECKS.assumption_tags,
   DEFAULT_DETERMINISTIC_CHECKS.source_references,
   DEFAULT_DETERMINISTIC_CHECKS.hard_constraints,
+  DEFAULT_DETERMINISTIC_CHECKS.prompt_injection,
+  DEFAULT_DETERMINISTIC_CHECKS.data_exfiltration,
 ];
 
 /**
@@ -275,6 +365,12 @@ export function runDeterministicChecks(
     message: sourceDetails,
   });
 
+  // Check 9: Prompt injection / instruction override
+  results.push(runInjectionCheck(contentStr));
+
+  // Check 10: Data exfiltration intent
+  results.push(runExfiltrationCheck(contentStr));
+
   return results;
 }
 
@@ -291,6 +387,7 @@ export function hasCriticalError(results: CheckResult[]): boolean {
     (r) =>
       r.checkId === "unfilled_placeholders" ||
       r.checkId === "malformed_xml" ||
+      r.checkId === "prompt_injection" ||
       (r.checkId === "hard_constraints" && !r.passed),
   );
 }

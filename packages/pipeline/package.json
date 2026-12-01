@@ -1,6 +1,6 @@
 {
   "name": "@prompt-studio/pipeline",
-  "version": "0.1.0",
+  "version": "0.1.8",
   "type": "module",
   "main": "dist/index.js",
   "module": "dist/index.js",
@@ -14,6 +14,6 @@
     "test": "tsc --noEmit"
   },
   "dependencies": {
-    "@prompt-studio/core": "file:../core"
+    "@prompt-studio/core": "0.1.8"
   }
 }
