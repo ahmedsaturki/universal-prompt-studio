@@ -1,0 +1,26 @@
+{
+  "name": "prompt-studio-vscode",
+  "displayName": "Prompt Studio",
+  "description": "Compile, lint, and export prompts via Prompt Studio",
+  "version": "0.1.8",
+  "publisher": "prompt-studio",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onCommand:promptStudio.compile", "onCommand:promptStudio.lint", "onCommand:promptStudio.export"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "promptStudio.compile", "title": "Prompt Studio: Compile" },
+      { "command": "promptStudio.lint", "title": "Prompt Studio: Lint" },
+      { "command": "promptStudio.export", "title": "Prompt Studio: Export" }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.80.0",
+    "typescript": "^5.4.0"
+  }
+}
