@@ -65,6 +65,19 @@ jobs:
             if [ $status -ne 0 ]; then
               if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E409" "/tmp/${pkg}.log"; then
                 echo "::warning:: $pkg already published (or version exists); continuing"
+              elif grep -Eqi "E_STAGE_REQUIRED" "/tmp/${pkg}.log"; then
+                echo "::notice:: Direct publish not allowed for $pkg (stage-only token); staging instead"
+                set +e
+                (cd "$dir" && npm stage publish --access public) > "/tmp/${pkg}-stage.log" 2>&1
+                stage_status=$?
+                cat "/tmp/${pkg}-stage.log"
+                set -e
+                if [ $stage_status -ne 0 ]; then
+                  err_tail=$(tail -n 20 "/tmp/${pkg}-stage.log" | tr '\n' ' ' | cut -c1-900)
+                  echo "::error:: npm stage publish failed for $pkg: ${err_tail}"
+                  exit 1
+                fi
+                echo "::warning:: $pkg staged successfully; a maintainer must approve it on npmjs.com before it goes live"
               else
                 err_tail=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
                 echo "::error:: npm publish failed for $pkg: ${err_tail}"
