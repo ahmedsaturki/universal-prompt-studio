@@ -7,6 +7,7 @@
  */
 
 import React from "react";
+import { useUndoRedo } from "../hooks/useUndoRedo";
 
 // Lazy-loaded here too: this screen is the only consumer.
 const PipelineTimeline = React.lazy(() =>
@@ -58,7 +59,9 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
   loading,
   offlinePersistence,
 }) => {
-  const [content, setContent] = React.useState("");
+  const undoRedo = useUndoRedo("");
+  const content = undoRedo.value;
+  const setContent = undoRedo.set;
   const [mode, setMode] = React.useState<"quick" | "guided">("quick");
   const [languageState, setLanguageState] = React.useState("en");
   const [sseLoading, setSseLoading] = React.useState(false);
@@ -636,6 +639,30 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
             React.createElement(
               "div",
               { className: "mt-3 flex flex-wrap items-center gap-2" },
+              React.createElement(
+                "button",
+                {
+                  type: "button",
+                  onClick: undoRedo.undo,
+                  disabled: !undoRedo.canUndo,
+                  className:
+                    "px-2 py-1 text-xs rounded border border-border disabled:opacity-40",
+                  title: "Undo (Ctrl+Z)",
+                },
+                "Undo",
+              ),
+              React.createElement(
+                "button",
+                {
+                  type: "button",
+                  onClick: undoRedo.redo,
+                  disabled: !undoRedo.canRedo,
+                  className:
+                    "px-2 py-1 text-xs rounded border border-border disabled:opacity-40",
+                  title: "Redo (Ctrl+Shift+Z)",
+                },
+                "Redo",
+              ),
               React.createElement(
                 "input",
                 {
