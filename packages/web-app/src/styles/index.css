@@ -82,6 +82,20 @@ body {
     outline-offset: 2px;
   }
 
+  /* Global keyboard focus ring for all interactive elements */
+  :focus-visible {
+    outline: 2px solid theme('colors.primary.500');
+    outline-offset: 2px;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    box-shadow: 0 0 0 2px theme('colors.primary.200');
+  }
+
   /* Scrollbar styles */
   ::-webkit-scrollbar {
     width: 8px;
