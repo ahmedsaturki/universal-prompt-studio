@@ -61,7 +61,8 @@ import { useAnalytics, initAnalytics } from "./analytics";
 // Phase 9: Theme hook
 import { useTheme } from "./hooks/useTheme";
 // Phase 9: Productivity Shortcuts
-import { useProductivityShortcuts } from "./hooks/useHotkeys";
+import { useProductivityShortcuts, useHotkey } from "./hooks/useHotkeys";
+import { CommandPalette, type CommandItem } from "./components/common/CommandPalette";
 // Phase 9.4: Offline detection and persistence
 import { useOfflineStatus } from "./hooks/useOfflineStatus";
 import { useOfflinePersistence } from "./hooks/useOfflinePersistence";
@@ -124,6 +125,7 @@ const App: React.FC = () => {
   const [libraryError, setLibraryError] = React.useState<string | null>(null);
   const [showImportExportDialog, setShowImportExportDialog] =
     React.useState(false);
+  const [showCommandPalette, setShowCommandPalette] = React.useState(false);
 
   // Fetch library items on mount
   React.useEffect(() => {
@@ -159,6 +161,13 @@ const App: React.FC = () => {
 
   // Phase 9: Productivity Shortcuts
   useProductivityShortcuts();
+
+  // Command palette (Cmd/Ctrl+K)
+  useHotkey(
+    "meta+k",
+    () => setShowCommandPalette((v) => !v),
+    { allowInInputs: true },
+  );
 
   // Phase 9.4: Offline persistence for prompt IR data
   const offlinePersistence = useOfflinePersistence<CompileResult>({
@@ -515,6 +524,20 @@ const App: React.FC = () => {
                 setCurrentScreen("workspace");
               },
             }),
+          React.createElement(CommandPalette, {
+            open: showCommandPalette,
+            onClose: () => setShowCommandPalette(false),
+            commands: [
+              { id: "nav-capture", label: "Go to Capture", run: () => setCurrentScreen("capture") },
+              { id: "nav-workspace", label: "Go to Workspace", run: () => setCurrentScreen("workspace") },
+              { id: "nav-refine", label: "Go to Refine", run: () => setCurrentScreen("refine") },
+              { id: "nav-decompose", label: "Go to Decompose", run: () => setCurrentScreen("decompose") },
+              { id: "nav-library", label: "Go to Library", run: () => setCurrentScreen("library") },
+              { id: "nav-testbench", label: "Go to Test Bench", run: () => setCurrentScreen("test-bench") },
+              { id: "toggle-theme", label: "Toggle theme", run: () => toggleTheme() },
+              { id: "toggle-lang", label: "Toggle language", run: () => setLanguage((l) => (l === "ar" ? "en" : "ar")) },
+            ] as CommandItem[],
+          }),
           React.createElement(ExportDialog, {
             isOpen: showExportDialog,
             onClose: () => setShowExportDialog(false),
