@@ -322,7 +322,7 @@ describe("SSE Compile Stream Endpoint", () => {
       resetSSE();
       const traceId = `stage-events-${Date.now()}`;
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000);
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
 
       try {
         const res = await fetch(
@@ -332,15 +332,49 @@ describe("SSE Compile Stream Endpoint", () => {
             signal: controller.signal,
           },
         );
+        assert.equal(res.status, 200, "Should have established SSE connection");
 
-        clearTimeout(timeoutId);
-        const text = await res.text();
-        // Should receive some form of SSE events
+        // A compile stream is long-lived on purpose, so it never ends by
+        // itself: read chunks until the broadcast arrives instead of awaiting
+        // the whole body (that used to hang forever).
+        const reader = res.body!.getReader();
+        const decoder = new TextDecoder();
+        let received = "";
+        const pump = (async () => {
+          while (!received.includes("stage_progress")) {
+            const { done, value } = await reader.read();
+            if (done) return;
+            received += decoder.decode(value, { stream: true });
+          }
+        })();
+
+        // The client registers on connect, but be tolerant of the ordering.
+        const broadcaster = setInterval(() => {
+          if (!received.includes("stage_progress")) {
+            sseManager.broadcastPipelineProgress(
+              traceId,
+              0,
+              3,
+              "parse",
+              10,
+              "parsing",
+            );
+          }
+        }, 100);
+
+        try {
+          await pump;
+        } finally {
+          clearInterval(broadcaster);
+        }
+
         assert.ok(
-          text.length > 0 || res.status === 200,
-          "Should receive SSE events or complete response",
+          received.includes("stage_progress"),
+          "Should receive the stage_progress event",
         );
-      } catch (error) {
+        assert.ok(received.includes("data:"), "SSE frame should carry data:");
+        await reader.cancel();
+      } finally {
         clearTimeout(timeoutId);
       }
     });

@@ -584,6 +584,14 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - A language toggle in the app shell switches `language` between `en` and `ar`; the workspace panel renders Arabic copy and `dir="rtl"`.
 - Browser check: toggled to Arabic, compiled, and the panel showed «الفحص البنيوي», «أسئلة مفتوحة», «صدّر لـharness» inside a `dir="rtl"` section; Refine and Decompose still render after the move.
 
+## Phase 24: Capture screen hoisted, security default-deny, real `npm test` ✅ (2026-12-02)
+
+- `CaptureScreenWithSSE` (821 lines) moved to `packages/web-app/src/screens/CaptureScreen.tsx`; no screen is declared inside `App` any more. Its seven external values became props, and `API_BASE_URL`/`apiHeaders` moved to `services/api.ts`.
+- The published development key is now **opt-in**: `PROMPT_STUDIO_ALLOW_DEV_KEY=1` plus non-production. Verified: no flag → 401, flag → 200.
+- `npm test` was broken (shell-globstar dependent, no `--test-force-exit`); it now runs `scripts/test-all.mjs`: 37 files, 584 tests, exit 0.
+- The SSE test that hung for 120 s now subscribes, broadcasts a stage event and asserts the received frame instead of awaiting an endless body.
+- Test Bench is reachable from the workspace; the service worker no longer registers in dev; the checks panel is `aria-live="polite"`.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
@@ -718,5 +726,5 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
-*Last Updated: 2026-12-02 — Phase 23 (all screens hoisted, Arabic switch reachable).*
+*Last Updated: 2026-12-02 — Phase 24 (capture hoisted, dev key opt-in, npm test green).*
 *Version: 0.3.0*

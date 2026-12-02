@@ -171,8 +171,13 @@ const PORT = process.env.PORT || 3000;
 
 // Create auth middleware instance
 // Local development: register a stable key so the bundled web app can call the
-// API without a manual key exchange. Never active in production.
-if (process.env.NODE_ENV !== "production") {
+// API without a manual key exchange. Never active in production, and never by
+// default: outside production is not the same as "safe to expose", since any
+// non-production deployment on a shared host would accept the published key.
+const allowDevKey =
+  process.env.NODE_ENV !== "production" &&
+  /^(1|true)$/i.test(process.env.PROMPT_STUDIO_ALLOW_DEV_KEY ?? "");
+if (allowDevKey) {
   registerDevKey(
     process.env.PROMPT_STUDIO_DEV_KEY ||
       "sk_dev_local_prompt_studio_key_32chars",

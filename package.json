@@ -10,7 +10,7 @@
     "build": "tsc -b",
     "start:desktop": "npm run build && electron .",
     "clean": "powershell -command \"Get-ChildItem -Recurse -Directory dist | Remove-Item -Force -Recurse\"",
-    "test": "npm run build && node --test packages/**/tests/**/*.test.ts",
+    "test": "npm run build && node scripts/test-all.mjs",
     "test:api": "node --test packages/api/tests/**/*.test.ts",
     "test:api:watch": "node --test --watch packages/api/tests/**/*.test.ts",
     "test:integration": "node --test packages/api/tests/integration/*.test.ts",

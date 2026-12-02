@@ -273,6 +273,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
     <section
       className="mb-6 space-y-4"
       aria-label="Prompt studio checks"
+      aria-live="polite"
       dir={rtl ? "rtl" : "ltr"}
     >
       {/* ================= Structural check ================= */}

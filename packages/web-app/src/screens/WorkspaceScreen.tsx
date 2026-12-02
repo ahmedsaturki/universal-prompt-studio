@@ -36,6 +36,7 @@ export interface WorkspaceScreenProps {
   onRefine: () => void;
   onDecompose: () => void;
   onExport: () => void;
+  onTestBench?: () => void;
 }
 
 export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
@@ -50,6 +51,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
   onRefine,
   onDecompose,
   onExport,
+  onTestBench,
 }) => {
   const dir = language === "ar" ? "rtl" : "ltr";
 
@@ -237,6 +239,17 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         },
         "Decompose",
       ),
+      onTestBench &&
+        React.createElement(
+          "button",
+          {
+            onClick: onTestBench,
+            disabled: loading,
+            className:
+              "px-4 py-2 bg-subtle text-text border border-border rounded hover:bg-card disabled:opacity-50",
+          },
+          "Test Bench",
+        ),
       React.createElement(
         "button",
         {
