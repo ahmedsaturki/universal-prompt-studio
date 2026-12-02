@@ -26,7 +26,7 @@ jobs:
           npm ci --ignore-scripts 2>&1 | tee /tmp/install.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            echo "::error:: npm install failed (exit $status): $(grep -i 'npm error' /tmp/install.log | tr '\n' ' ' | cut -c1-900)"
+            echo "::error:: npm ci failed (exit $status): $(grep -i 'npm error' /tmp/install.log | tr '\n' ' ' | cut -c1-900)"
             exit "$status"
           fi
 
@@ -48,49 +48,42 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          set -euo pipefail
+          set +e
+          set -uo pipefail
           scope_error() {
             echo "::error:: npm scope @prompt-studio does not exist or your token lacks access. Verify the org at https://www.npmjs.com/org/prompt-studio and that your account/token has publish access, then re-run."
           }
+          tail_err() { tail -n 20 "$1" | tr '\n' ' ' | cut -c1-900; }
           for pkg in core pipeline storage shared cli mcp-server skill; do
             dir="packages/$pkg"
             [ -f "$dir/package.json" ] || { echo "Skipping $pkg (no package.json)"; continue; }
             echo "=== Publishing $pkg ==="
-            set +e
             (cd "$dir" && npm publish --access public) >"/tmp/${pkg}.log" 2>&1
             status=$?
             cat "/tmp/${pkg}.log"
-            set -e
             [ "$status" -eq 0 ] && continue
-            # Hard blocker: missing scope / no access (affects every package).
             if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}.log"; then
               scope_error; exit 1
             fi
-            # Idempotent re-run: version already published.
             if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E409" "/tmp/${pkg}.log"; then
               echo "::warning:: $pkg already published (or version exists); continuing"
               continue
             fi
-            # Stage-only token: fall back to staged publishing.
             if grep -Eqi "E_STAGE_REQUIRED" "/tmp/${pkg}.log"; then
               echo "::notice:: Direct publish not allowed (stage-only token); staging $pkg instead"
-              set +e
               (cd "$dir" && npm stage publish --access public) >"/tmp/${pkg}-stage.log" 2>&1
               stage_status=$?
               cat "/tmp/${pkg}-stage.log"
-              set -e
               if [ "$stage_status" -ne 0 ]; then
                 if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}-stage.log"; then
                   scope_error; exit 1
                 fi
-                err=$(tail -n 20 "/tmp/${pkg}-stage.log" | tr '\n' ' ' | cut -c1-900)
-                echo "::error:: npm stage publish failed for $pkg: $err"
+                echo "::error:: npm stage publish failed for $pkg: $(tail_err "/tmp/${pkg}-stage.log")"
                 exit 1
               fi
               echo "::warning:: $pkg staged; a maintainer must approve it on npmjs.com before it goes live"
               continue
             fi
-            err=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
-            echo "::error:: npm publish failed for $pkg: $err"
+            echo "::error:: npm publish failed for $pkg: $(tail_err "/tmp/${pkg}.log")"
             exit 1
           done
