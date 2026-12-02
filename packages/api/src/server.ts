@@ -4003,11 +4003,22 @@ app.post(
         });
         return;
       }
+      // Validate each target id is a string up front.
+      for (const t of targets) {
+        if (typeof t !== "string" || !t.trim()) {
+          sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+            field: "targets",
+            message: "Each target must be a non-empty string",
+          });
+          return;
+        }
+      }
       const results: Array<{
         targetId: string;
         prompt: string;
         score: number;
         hash?: string;
+        error?: string;
       }> = [];
       for (const t of targets) {
         try {
@@ -4019,11 +4030,13 @@ app.post(
             hash: compiled.hash,
           });
         } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
           results.push({
             targetId: t,
             prompt: "",
             score: 0,
             hash: undefined,
+            error: errMsg,
           });
         }
       }
