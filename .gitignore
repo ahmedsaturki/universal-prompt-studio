@@ -53,7 +53,7 @@ debug-captures.js
 log_build.txt
 
 # npm
-package-lock.json
+# package-lock.json is committed for reproducible CI installs
 *.tgz
 
 # MP scripts

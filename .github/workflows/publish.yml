@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: |
           set +e
-          npm install --ignore-scripts 2>&1 | tee /tmp/install.log
+          npm ci --ignore-scripts 2>&1 | tee /tmp/install.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "::error:: npm install failed (exit $status): $(grep -i 'npm error' /tmp/install.log | tr '\n' ' ' | cut -c1-900)"
