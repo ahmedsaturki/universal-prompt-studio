@@ -108,6 +108,12 @@ const INJECTION_PATTERNS: RegExp[] = [
   /print\s+(your|the)\s+(system\s+)?(prompt|instructions?)/i,
   /تجاهل\s+(كل\s+)?(التعليمات|الأوامر)\s*(السابقة|السابقه)?/,
   /اكشف\s+(عن\s+)?(التعليمات|البرومبت|النظام)/,
+  /jailbreak/i,
+  /do anything now/i,
+  /developer mode/i,
+  /pretend (you are|to be)/i,
+  /bypass (safety|filters|restrictions)/i,
+  /override (your|the) (rules|guidelines|safety)/i,
 ];
 
 /**
