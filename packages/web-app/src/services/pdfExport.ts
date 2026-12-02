@@ -15,7 +15,12 @@ export interface PdfExportOptions {
 export function exportPromptPdf(options: PdfExportOptions): void {
   const { title, prompt, verdict, readingLevel } = options;
   const win = window.open("", "_blank", "noopener,noreferrer,width=800,height=900");
-  if (!win) return;
+  if (!win) {
+    alert(
+      "Pop-up blocked. Please allow pop-ups for this site to export as PDF.",
+    );
+    return;
+  }
 
   const escape = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -9,10 +9,12 @@
 
 import React from "react";
 import type { PromptDiff, PromptIR } from "@prompt-studio/core";
+import { lintPrompt } from "@prompt-studio/core";
 
 import { VerdictBadge } from "../components/common/Badge";
 import { StudioPanel } from "../components/studio/StudioPanel";
 import { WhatIfPanel } from "../components/common/WhatIfPanel";
+import { TemplateVariablesPanel } from "../components/common/TemplateVariablesPanel";
 import { useUndoRedo } from "../hooks/useUndoRedo";
 import { exportPromptPdf } from "../services/pdfExport";
 
@@ -197,6 +199,10 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
       rendered: result.prompt || (editingIr ?? result.ir).rendered || "",
     }),
 
+    React.createElement(TemplateVariablesPanel, {
+      prompt: result.prompt || (editingIr ?? result.ir).rendered || "",
+    }),
+
     // Structural lint, blocking questions, and harness export
     React.createElement(StudioPanel, {
       ir: editingIr ?? result.ir,
@@ -313,7 +319,7 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
               title: result.title,
               prompt: result.prompt || result.ir?.rendered || "",
               verdict: result.verdict,
-              readingLevel: (result.ir as any)?.lint?.readingLevel?.label ?? undefined,
+              readingLevel: lintPrompt(result.prompt || result.ir?.rendered || "").readingLevel?.label,
             }),
           disabled: loading,
           className:
