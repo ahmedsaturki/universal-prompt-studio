@@ -12,6 +12,7 @@ import type { PromptDiff, PromptIR } from "@prompt-studio/core";
 
 import { VerdictBadge } from "../components/common/Badge";
 import { StudioPanel } from "../components/studio/StudioPanel";
+import { WhatIfPanel } from "../components/common/WhatIfPanel";
 
 export interface WorkspaceResult {
   ir?: PromptIR;
@@ -154,6 +155,11 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         ),
       ),
     ),
+
+    // What-if budget sliders
+    React.createElement(WhatIfPanel, {
+      rendered: result.prompt || result.ir.rendered || "",
+    }),
 
     // Structural lint, blocking questions, and harness export
     React.createElement(StudioPanel, {
