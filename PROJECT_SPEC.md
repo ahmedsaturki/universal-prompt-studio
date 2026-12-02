@@ -655,8 +655,8 @@ Still open: lint calibration (#6) needs human judgments on real prompt pairs; th
 Golden snapshots (`corpus-golden.json`, `saved-prompts-golden.json`) are checked in. To regenerate after an intentional change to compiler output, run:
 
 ```
-UPDATE_SNAPSHOTS=1 npm run test:core   # corpus
-UPDATE_SNAPSHOTS=1 npm run test:api    # saved prompts
+npm run build && UPDATE_SNAPSHOTS=1 npm run test:core   # corpus
+npm run build && UPDATE_SNAPSHOTS=1 npm run test:api    # saved prompts
 ```
 
 Review the resulting diff before committing; a snapshot change must be deliberate.
