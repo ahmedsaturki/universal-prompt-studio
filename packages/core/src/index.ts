@@ -90,6 +90,9 @@ export {
   lintPrompt,
 } from "./lint.js";
 
+// Token-budget optimizer
+export { optimizeForBudget, estimateTokensSimple } from "./budget.js";
+
 // Harness-native emitters
 export type {
   HarnessFormat,
