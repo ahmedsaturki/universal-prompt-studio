@@ -14,6 +14,7 @@ import {
   lintPrompt,
   diffPrompts,
   emitHarnessArtifact,
+  estimateTokens,
   type HarnessArtifact,
   type HarnessFormat,
   type PromptDiff,
@@ -71,6 +72,10 @@ export interface CompilePromptResult {
   hash?: string;
   /** Template variables ({{name}}) found in the input. */
   variables?: string[];
+  /** Conservative token estimate for the rendered prompt. */
+  tokenEstimate?: number;
+  /** Rough cost estimate (USD) at a default per-token rate. */
+  costEstimate?: { tokens: number; usd: number };
   /** Measured per-stage timings, not estimates. */
   results: RefineStageResult[];
 }
@@ -345,6 +350,12 @@ export async function compilePrompt(
       ),
     ),
   );
+  const tokenEstimate = estimateTokens(rendered).estimatedTokens;
+  const costEstimate = {
+    tokens: tokenEstimate,
+    // Rough blended rate: ~$0.003 per 1k tokens.
+    usd: (tokenEstimate / 1000) * 0.003,
+  };
   const result: CompilePromptResult = {
     ir: compiled.ir,
     rendered,
@@ -355,6 +366,8 @@ export async function compilePrompt(
     traceId: context.traceId,
     hash,
     variables,
+    tokenEstimate,
+    costEstimate,
     durationMs: Date.now() - startedAt,
     results: [
       { stage: "understand", success: true, durationMs: understandMs },

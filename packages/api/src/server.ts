@@ -124,6 +124,7 @@ import {
   registerDevKey,
 } from "./keys.js";
 import { analyticsMiddleware, createAnalyticsEndpoints } from "./analytics.js";
+import { recordAudit, getAuditEntries } from "./audit-log.js";
 
 // ============================================================================
 // Webhook Manager Instance
@@ -239,6 +240,24 @@ app.use(requestLoggingMiddleware);
 
 // Analytics middleware (records events for all requests)
 app.use(analyticsMiddleware);
+
+// Audit log (records last N requests for /v1/audit)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const started = Date.now();
+  res.on("finish", () => {
+    if (req.path.startsWith("/v1")) {
+      recordAudit({
+        ts: new Date().toISOString(),
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        traceId: (req as any).id,
+        durationMs: Date.now() - started,
+      });
+    }
+  });
+  next();
+});
 
 // Health check (no auth, no rate limit)
 app.get("/health", (req: Request, res: Response) => {
@@ -857,8 +876,8 @@ app.post(
         requestId: (req as any).id,
         tokensUsed: {
           input: 0,
-          output: 0,
-          total: 0,
+          output: compiled.tokenEstimate || 0,
+          total: compiled.tokenEstimate || 0,
         },
       };
 
@@ -3069,6 +3088,7 @@ const knownRoutes = [
   { path: "/v1/library/compare", methods: ["POST"] },
   { path: "/v1/library/:id/fork", methods: ["POST"] },
   { path: "/v1/badge", methods: ["GET"] },
+  { path: "/v1/audit", methods: ["GET"] },
   { path: "/v1/export", methods: ["POST"] },
   { path: "/v1/servers", methods: ["GET", "POST"] },
   { path: "/v1/servers/:id", methods: ["GET", "PATCH", "DELETE"] },
@@ -3937,6 +3957,20 @@ app.get(
         { error: errMsg },
       );
     }
+  },
+);
+
+// ============================================================================
+// Audit log endpoint
+// ============================================================================
+
+app.get(
+  `${API_BASE_PATH}/audit`,
+  authMiddleware,
+  (req: Request, res: Response) => {
+    const limit = Number((req.query as any)?.limit) || 100;
+    addRateLimitHeaders(res);
+    res.json({ entries: getAuditEntries(limit), requestId: (req as any).id });
   },
 );
 
