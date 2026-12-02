@@ -13,6 +13,7 @@ import type { PromptDiff, PromptIR } from "@prompt-studio/core";
 import { VerdictBadge } from "../components/common/Badge";
 import { StudioPanel } from "../components/studio/StudioPanel";
 import { WhatIfPanel } from "../components/common/WhatIfPanel";
+import { useUndoRedo } from "../hooks/useUndoRedo";
 
 export interface WorkspaceResult {
   ir?: PromptIR;
@@ -56,6 +57,18 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
 }) => {
   const dir = language === "ar" ? "rtl" : "ltr";
 
+  const irUndo = useUndoRedo<PromptIR | null>(result?.ir ?? null);
+  const editingIr = irUndo.value;
+
+  const lastIrIdRef = React.useRef<string | null>(result?.ir?.id ?? null);
+  React.useEffect(() => {
+    const newId = result?.ir?.id ?? null;
+    if (newId && newId !== lastIrIdRef.current) {
+      lastIrIdRef.current = newId;
+      if (result?.ir) irUndo.reset(result.ir);
+    }
+  }, [result?.ir]);
+
   if (!result?.ir) {
     return React.createElement(
       "div",
@@ -94,12 +107,34 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
         result.title || "Compiled Prompt",
       ),
       React.createElement(
-        "button",
-        {
-          onClick: onBack,
-          className: "px-3 py-1 text-sm bg-subtle hover:bg-muted rounded",
-        },
-        "Back",
+        "div",
+        { className: "flex items-center gap-2" },
+        React.createElement(
+          "button",
+          {
+            onClick: irUndo.undo,
+            disabled: !irUndo.canUndo,
+            className: "px-3 py-1 text-sm bg-subtle hover:bg-muted rounded disabled:opacity-40",
+          },
+          "Undo",
+        ),
+        React.createElement(
+          "button",
+          {
+            onClick: irUndo.redo,
+            disabled: !irUndo.canRedo,
+            className: "px-3 py-1 text-sm bg-subtle hover:bg-muted rounded disabled:opacity-40",
+          },
+          "Redo",
+        ),
+        React.createElement(
+          "button",
+          {
+            onClick: onBack,
+            className: "px-3 py-1 text-sm bg-subtle hover:bg-muted rounded",
+          },
+          "Back",
+        ),
       ),
     ),
     error &&
@@ -158,13 +193,16 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
 
     // What-if budget sliders
     React.createElement(WhatIfPanel, {
-      rendered: result.prompt || result.ir.rendered || "",
+      rendered: result.prompt || (editingIr ?? result.ir).rendered || "",
     }),
 
     // Structural lint, blocking questions, and harness export
     React.createElement(StudioPanel, {
-      ir: result.ir,
-      onIrChange,
+      ir: editingIr ?? result.ir,
+      onIrChange: (ir: PromptIR) => {
+        irUndo.set(ir);
+        onIrChange?.(ir);
+      },
       diff: diff ?? null,
       language,
     }),
