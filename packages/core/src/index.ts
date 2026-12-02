@@ -90,6 +90,15 @@ export {
   lintPrompt,
 } from "./lint.js";
 
+// External prompt importers (LangChain / LlamaIndex)
+export {
+  parseExternalPrompt,
+  parseLangChainPrompt,
+  parseLlamaIndexPrompt,
+  extractExternalVariables,
+} from "./importers.js";
+export type { ExternalFormat, ImportedPrompt } from "./importers.js";
+
 // Token-budget optimizer
 export { optimizeForBudget, estimateTokensSimple } from "./budget.js";
 
