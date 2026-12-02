@@ -30,14 +30,33 @@ import {
   LINT_RULES,
   LINT_VERDICT_THRESHOLDS,
   HARNESS_FORMATS,
+  parseExternalPrompt,
+  extractExternalVariables,
+  optimizeForBudget,
+  estimateTokensSimple,
+  estimateTokens,
+  DEFAULT_TOKEN_BUDGET,
+  appendLineage,
+  getLineage,
+  lineageDepth,
+  rootParent,
+  hasTransform,
+  registerTarget,
+  unregisterTarget,
+  isCustomTarget,
+  clearCustomTargets,
+  sha256Hex,
+  validatePromptIR,
   type HarnessFormat,
   type PromptIR,
+  type TargetDefinition,
 } from "@prompt-studio/core";
 import {
   compilePrompt,
   understandPrompt,
   improvePrompt,
   exportForHarness,
+  explainPrompt,
 } from "@prompt-studio/pipeline";
 import { storage } from "./storage.js";
 
@@ -117,6 +136,27 @@ function optionalString(
 ): string | undefined {
   const value = args[key];
   return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function validateIR(value: unknown): PromptIR {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("ir is required and must be an object");
+  }
+  const ir = value as Record<string, unknown>;
+  if (!ir.intent || typeof ir.intent !== "object" || Array.isArray(ir.intent)) {
+    throw new Error("ir.intent is required and must be an object");
+  }
+  if (!ir.target || typeof ir.target !== "object" || Array.isArray(ir.target)) {
+    throw new Error("ir.target is required and must be an object");
+  }
+  const target = ir.target as Record<string, unknown>;
+  if (typeof target.id !== "string" || !target.id.trim()) {
+    throw new Error("ir.target.id is required and must be a non-empty string");
+  }
+  if (typeof ir.outputLanguage !== "string" || !ir.outputLanguage.trim()) {
+    throw new Error("ir.outputLanguage is required and must be a non-empty string");
+  }
+  return ir as unknown as PromptIR;
 }
 
 function resolveFormat(value: unknown): HarnessFormat {
@@ -555,6 +595,280 @@ export const STUDIO_TOOLS: StudioTool[] = [
         lintScore: compiled.lint.score,
         target: compiled.target,
       });
+    },
+  },
+  {
+    name: "studio_import",
+    description:
+      "Import an external prompt template (LangChain or LlamaIndex, raw or JSON) into a PromptIR. Deterministic, no model call. Returns the detected format, variables, template, and IR id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content: { type: "string", description: "External prompt template (raw or JSON)" },
+        format: {
+          type: "string",
+          enum: ["langchain", "llamaindex", "auto"],
+          default: "auto",
+          description: "Source format hint",
+        },
+      },
+      required: ["content"],
+    },
+    execute: async (args) => {
+      const content = requireString(args, "content");
+      const format =
+        (optionalString(args, "format") as "langchain" | "llamaindex" | "auto") ||
+        "auto";
+      if (!["langchain", "llamaindex", "auto"].includes(format)) {
+        throw new Error(
+          `Unknown format "${format}". Use one of: langchain, llamaindex, auto`,
+        );
+      }
+      const ir = parseExternalPrompt(content, format);
+      const variables = extractExternalVariables(content);
+      return jsonResponse({
+        format: ir.tags?.source ?? format,
+        variables,
+        template: (ir.intent?.goal ?? "").slice(0, 4000),
+        irId: ir.id,
+        sourceHash: ir.sourceHash,
+        outputLanguage: ir.outputLanguage,
+      });
+    },
+  },
+  {
+    name: "studio_optimize_budget",
+    description:
+      "Trim a prompt to fit within a token budget, cutting at the last sentence/word boundary before the limit. Deterministic, no model call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Prompt text to trim" },
+        maxTokens: {
+          type: "integer",
+          minimum: 1,
+          description: "Maximum tokens to allow",
+        },
+      },
+      required: ["text", "maxTokens"],
+    },
+    execute: async (args) => {
+      const text = requireString(args, "text");
+      const maxTokens = Number(args.maxTokens);
+      if (!Number.isFinite(maxTokens) || maxTokens < 1) {
+        throw new Error("maxTokens must be a positive integer");
+      }
+      const optimized = optimizeForBudget(text, Math.floor(maxTokens));
+      return jsonResponse({
+        originalTokens: estimateTokensSimple(text),
+        optimizedTokens: estimateTokensSimple(optimized),
+        maxTokens: Math.floor(maxTokens),
+        optimized,
+        changed: optimized !== text,
+      });
+    },
+  },
+  {
+    name: "studio_estimate_tokens",
+    description:
+      "Conservative token estimate for a prompt (characters/4 vs words*1.4). Deterministic, no model call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Text to estimate" },
+        budget: {
+          type: "integer",
+          minimum: 1,
+          default: 4000,
+          description: "Budget to compare against",
+        },
+      },
+      required: ["text"],
+    },
+    execute: async (args) => {
+      const text = requireString(args, "text");
+      const budget =
+        typeof args.budget === "number" && args.budget > 0
+          ? Math.floor(args.budget)
+          : DEFAULT_TOKEN_BUDGET;
+      const estimate = estimateTokens(text, budget);
+      return jsonResponse(estimate);
+    },
+  },
+  {
+    name: "studio_explain",
+    description:
+      "Plain-language explanation of a compiled prompt's structure (goal, audience, constraints, success criteria, target, output language). No model call.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ir: { type: "object", description: "PromptIR to explain" },
+      },
+      required: ["ir"],
+    },
+    execute: async (args) => {
+      const ir = validateIR(args.ir);
+      return jsonResponse({ explanation: explainPrompt(ir) });
+    },
+  },
+  {
+    name: "studio_lineage",
+    description:
+      "Inspect or extend the provenance lineage of a PromptIR. action=get returns the chain; action=append adds a transform entry.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ir: { type: "object", description: "PromptIR" },
+        action: {
+          type: "string",
+          enum: ["get", "append"],
+          default: "get",
+        },
+        parentId: { type: "string", description: "Parent IR id (for append)" },
+        transform: { type: "string", description: "Transform name (for append)" },
+        version: { type: "integer", description: "Optional version (for append)" },
+      },
+      required: ["ir"],
+    },
+    execute: async (args) => {
+      const ir = validateIR(args.ir);
+      const action = optionalString(args, "action") || "get";
+      if (action === "get") {
+        const chain = getLineage(ir);
+        return jsonResponse({
+          depth: lineageDepth(ir),
+          rootParent: rootParent(ir),
+          hasCompile: hasTransform(ir, "compile"),
+          entries: chain,
+        });
+      }
+      if (action === "append") {
+        const parentId = requireString(args, "parentId");
+        const transform = requireString(args, "transform");
+        const updated = appendLineage(ir, {
+          parentId,
+          transform,
+          version:
+            typeof args.version === "number" ? args.version : undefined,
+        });
+        return jsonResponse({
+          irId: updated.id,
+          depth: lineageDepth(updated),
+          entries: getLineage(updated),
+        });
+      }
+      throw new Error(`Unknown lineage action: ${action}`);
+    },
+  },
+  {
+    name: "studio_register_target",
+    description:
+      "Register a custom output target in the in-process target plugin registry. Built-in targets cannot be overridden.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: {
+          type: "object",
+          description: "TargetDefinition to register",
+          properties: {
+            id: { type: "string" },
+            version: { type: "string" },
+            name: { type: "string" },
+            description: { type: "string" },
+            template: { type: "string" },
+            requiredFields: { type: "array", items: { type: "string" } },
+            optionalFields: { type: "array", items: { type: "string" } },
+            constraints: { type: "object" },
+          },
+          required: ["id", "version", "name", "description", "template"],
+        },
+      },
+      required: ["target"],
+    },
+    execute: async (args) => {
+      const raw = args.target;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new Error("target is required and must be an object");
+      }
+      const t = raw as Record<string, unknown>;
+      const def: TargetDefinition = {
+        id: String(t.id ?? "").trim(),
+        version: String(t.version ?? "").trim(),
+        name: String(t.name ?? "").trim(),
+        description: String(t.description ?? "").trim(),
+        template: String(t.template ?? ""),
+        requiredFields: Array.isArray(t.requiredFields)
+          ? t.requiredFields.map(String)
+          : [],
+        optionalFields: Array.isArray(t.optionalFields)
+          ? t.optionalFields.map(String)
+          : [],
+        constraints:
+          t.constraints && typeof t.constraints === "object" && !Array.isArray(t.constraints)
+            ? (t.constraints as TargetDefinition["constraints"])
+            : {},
+      };
+      const result = registerTarget(def);
+      if (!result.ok) {
+        throw new Error(result.reason || "registration failed");
+      }
+      return jsonResponse({
+        registered: true,
+        id: def.id,
+        isCustom: isCustomTarget(def.id),
+        totalTargets: listTargetIds().length,
+      });
+    },
+  },
+  {
+    name: "studio_unregister_target",
+    description: "Unregister a previously registered custom target by id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Target id to unregister" },
+      },
+      required: ["id"],
+    },
+    execute: async (args) => {
+      const id = requireString(args, "id");
+      const removed = unregisterTarget(id);
+      if (!removed) {
+        throw new Error(`Target "${id}" is not a registered custom target`);
+      }
+      return jsonResponse({ unregistered: true, id });
+    },
+  },
+  {
+    name: "studio_hash",
+    description:
+      "Compute a deterministic SHA-256 hex digest of a string. Browser-safe pure JS.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Text to hash" },
+      },
+      required: ["text"],
+    },
+    execute: async (args) => {
+      const text = requireString(args, "text");
+      return jsonResponse({ sha256: sha256Hex(text) });
+    },
+  },
+  {
+    name: "studio_validate_ir",
+    description:
+      "Validate a PromptIR object against the schema. Returns ok=true when valid.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ir: { type: "object", description: "PromptIR to validate" },
+      },
+      required: ["ir"],
+    },
+    execute: async (args) => {
+      const result = validatePromptIR(args.ir as PromptIR);
+      return jsonResponse({ ok: result.valid, ...result });
     },
   },
 ];
