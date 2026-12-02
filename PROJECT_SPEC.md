@@ -588,7 +588,7 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 - `CaptureScreenWithSSE` (821 lines) moved to `packages/web-app/src/screens/CaptureScreen.tsx`; no screen is declared inside `App` any more. Its seven external values became props, and `API_BASE_URL`/`apiHeaders` moved to `services/api.ts`.
 - The published development key is now **opt-in**: `PROMPT_STUDIO_ALLOW_DEV_KEY=1` plus non-production. Verified: no flag → 401, flag → 200.
-- `npm test` was broken (shell-globstar dependent, no `--test-force-exit`); it now runs `scripts/test-all.mjs`: 37 files, 584 tests, exit 0.
+- `npm test` was broken (shell-globstar dependent, no `--test-force-exit`); it now runs `scripts/test-all.ts`: 584 tests, exit 0.
 - The SSE test that hung for 120 s now subscribes, broadcasts a stage event and asserts the received frame instead of awaiting an endless body.
 - Test Bench is reachable from the workspace; the service worker no longer registers in dev; the checks panel is `aria-live="polite"`.
 
