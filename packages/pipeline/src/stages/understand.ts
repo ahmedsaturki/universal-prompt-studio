@@ -659,7 +659,7 @@ function identifyGaps(
   if (!hasFormat) {
     gaps.push({
       description: "Output format not specified",
-      blocking: false,
+      blocking: mode === "guided",
       defaultValue: "Text format with appropriate structure",
       confidence: 0.7,
     });

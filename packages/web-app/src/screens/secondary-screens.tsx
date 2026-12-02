@@ -13,6 +13,10 @@ import { TestBenchDashboard } from "../components/test-bench/TestBenchDashboard"
 import TemplateLibrary from "../components/templates/TemplateLibrary";
 import {
   getLibraryItems,
+  deleteLibraryItem,
+  renameLibraryItem,
+  compareLibraryItems,
+  exportLibrary,
   type LibraryItem,
 } from "../services/templateService";
 
@@ -237,6 +241,7 @@ const LIBRARY_COPY = {
     retry: "Retry",
     open: "Open in workspace",
     noIr: "Saved without its IR — text only",
+    delete: "Delete",
   },
   ar: {
     saved: "الـprompts المحفوظة",
@@ -245,6 +250,7 @@ const LIBRARY_COPY = {
     retry: "أعد المحاولة",
     open: "افتح في الـworkspace",
     noIr: "محفوظ بلا IR — نص فقط",
+    delete: "حذف",
   },
 } as const;
 
@@ -265,6 +271,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   >("loading");
   const [error, setError] = React.useState<string | null>(null);
   const [reload, setReload] = React.useState(0);
+  const [compareAnchor, setCompareAnchor] = React.useState<string | null>(null);
+  const [compareResult, setCompareResult] = React.useState<any>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -296,7 +304,15 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         aria-label={t.saved}
         aria-busy={state === "loading"}
       >
-        <h2 className="text-lg font-medium text-text mb-3">{t.saved}</h2>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-medium text-text">{t.saved}</h2>
+          <button
+            onClick={() => exportLibrary().catch((e) => setError(e instanceof Error ? e.message : String(e)))}
+            className="px-3 py-1 text-xs bg-subtle hover:bg-muted rounded"
+          >
+            {language === "ar" ? "تصدير نسخة احتياطية" : "Export backup"}
+          </button>
+        </div>
 
         {state === "loading" && (
           <p className="text-sm text-muted" role="status">
@@ -336,26 +352,140 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                     <p className="text-xs text-muted">{t.noIr}</p>
                   )}
                 </div>
-                <button
-                  onClick={() => {
-                    if (!item.ir) return;
-                    onOpenPrompt({
-                      ir: item.ir,
-                      name: item.name,
-                      description: item.description,
-                    });
-                  }}
-                  disabled={!item.ir}
-                  title={item.ir ? undefined : t.noIr}
-                  className="shrink-0 px-3 py-1 text-xs bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {t.open}
-                </button>
+                <div className="shrink-0 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => {
+                      if (!item.ir) return;
+                      onOpenPrompt({
+                        ir: item.ir,
+                        name: item.name,
+                        description: item.description,
+                      });
+                    }}
+                    disabled={!item.ir}
+                    title={item.ir ? undefined : t.noIr}
+                    className="px-3 py-1 text-xs bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {t.open}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const next = window.prompt("New title", item.name);
+                      if (!next || !next.trim()) return;
+                      try {
+                        await renameLibraryItem(item.id, next.trim());
+                        setItems((prev) =>
+                          prev.map((x) =>
+                            x.id === item.id ? { ...x, name: next.trim() } : x,
+                          ),
+                        );
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : String(e));
+                      }
+                    }}
+                    className="px-3 py-1 text-xs bg-subtle hover:bg-muted rounded"
+                  >
+                    {language === "ar" ? "إعادة تسمية" : "Rename"}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (!compareAnchor) {
+                        setCompareAnchor(item.id);
+                        return;
+                      }
+                      if (compareAnchor === item.id) {
+                        setCompareAnchor(null);
+                        return;
+                      }
+                      try {
+                        const res = await compareLibraryItems(compareAnchor, item.id);
+                        setCompareResult(res);
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : String(e));
+                      } finally {
+                        setCompareAnchor(null);
+                      }
+                    }}
+                    className="px-3 py-1 text-xs bg-subtle hover:bg-muted rounded"
+                  >
+                    {compareAnchor === item.id
+                      ? language === "ar"
+                        ? "إلغاء"
+                        : "Cancel"
+                      : language === "ar"
+                        ? "قارن"
+                        : "Compare"}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (!window.confirm(item.name)) return;
+                      try {
+                        await deleteLibraryItem(item.id);
+                        setItems((prev) =>
+                          prev.filter((x) => x.id !== item.id),
+                        );
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : String(e));
+                      }
+                    }}
+                    className="px-3 py-1 text-xs bg-red-600 text-white rounded hover:bg-red-700"
+                  >
+                    {t.delete}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {compareResult && (
+        <section className="bg-card p-4 rounded-lg border border-border space-y-2">
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-medium text-text">
+              {language === "ar" ? "نتيجة المقارنة" : "Comparison result"}
+            </h3>
+            <button
+              onClick={() => setCompareResult(null)}
+              className="text-xs text-muted hover:text-text"
+            >
+              {language === "ar" ? "إغلاق" : "Close"}
+            </button>
+          </div>
+          <p className="text-sm text-text">
+            {language === "ar" ? "Δ Score" : "Score delta"}: {" "}
+            {compareResult.diff?.scoreDelta ?? 0}
+            {" "}({compareResult.diff?.scoreBefore} →{" "}
+            {compareResult.diff?.scoreAfter})
+          </p>
+          {Array.isArray(compareResult.diff?.addedLines) &&
+            compareResult.diff.addedLines.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-green-600">
+                  {language === "ar" ? "أسطر مضافة" : "Added lines"}
+                </p>
+                <ul className="text-xs text-muted list-disc pl-4">
+                  {compareResult.diff.addedLines.map((l: string, i: number) => (
+                    <li key={i}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          {Array.isArray(compareResult.diff?.removedLines) &&
+            compareResult.diff.removedLines.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-red-600">
+                  {language === "ar" ? "أسطر محذوفة" : "Removed lines"}
+                </p>
+                <ul className="text-xs text-muted list-disc pl-4">
+                  {compareResult.diff.removedLines.map((l: string, i: number) => (
+                    <li key={i}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+        </section>
+      )}
 
       <TemplateLibrary />
     </div>

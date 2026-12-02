@@ -70,7 +70,10 @@ export const LINT_RULES: readonly LintRule[] = [
     weight: 10,
     severity: "warning",
     patterns: [
-      /\b(context|background|situation|currently)\b/i,
+      // Label form (or a stated situation) avoids matching the word "context"
+      // when it appears incidentally, e.g. "no prior context".
+      /\b(context|background)\s*:/i,
+      /\b(situation|currently)\b/i,
       /(السياق|الخلفية|الوضع الحالي|المعلومات المتاحة)/,
     ],
     fix: "Add the context the model needs but does not have.",
@@ -107,7 +110,7 @@ export const LINT_RULES: readonly LintRule[] = [
       /\breturn (?:a |an |the )?(?:json|markdown|list|table)\b/i,
       /\brespond with\b/i,
       /\bformat\s*:/i,
-      /(صيغة المخرج|شكل المخرج|أرجع|رجّع|على شكل|في شكل|بصيغة|جدول|قائمة)/,
+      /(صيغة المخرج|شكل المخرج|على شكل|في شكل|بصيغة|جدول|قائمة)/,
     ],
     fix: "Specify the exact output shape (format, fields, length).",
   },
@@ -126,7 +129,8 @@ export const LINT_RULES: readonly LintRule[] = [
     severity: "info",
     patterns: [
       /\b(if .{0,40}then|otherwise|if not)\b/i,
-      /(إذا|في حالة|وإلا|عند غياب)/,
+      /\b(failure handl(?:ing|e)|on error|when .{0,40}(?:return|ask|say))\b/i,
+      /(إذا|في حالة|وإلا|عند غياب|معالجة الأخطاء)/,
     ],
     fix: "Say what to do when information is missing or ambiguous.",
   },
@@ -136,7 +140,7 @@ export const LINT_RULES: readonly LintRule[] = [
 export const LINT_ECONOMY_WEIGHT = 5;
 
 /** Word count above which a prompt is flagged as bloated. */
-export const LINT_ECONOMY_MAX_WORDS = 900;
+export const LINT_ECONOMY_MAX_WORDS = 300;
 
 /** Thresholds for the structural verdict. */
 export const LINT_VERDICT_THRESHOLDS = {
@@ -305,16 +309,21 @@ export function lintPrompt(
     });
   }
 
-  const hasCriticalError = failedChecks.some((check) =>
-    CRITICAL_CHECK_IDS.has(check.checkId),
-  );
-
   const totalWeight = dimensions.reduce((sum, d) => sum + d.weight, 0);
   const earnedWeight = dimensions.reduce(
     (sum, d) => sum + (d.passed ? d.weight : 0),
     0,
   );
-  const score = totalWeight === 0 ? 0 : Math.round((earnedWeight / totalWeight) * 100);
+  const hasCriticalError = failedChecks.some((check) =>
+    CRITICAL_CHECK_IDS.has(check.checkId),
+  );
+  let score = totalWeight === 0 ? 0 : Math.round((earnedWeight / totalWeight) * 100);
+  // A blocking deterministic failure (injection, malformed XML, unfilled
+  // placeholder) is not a cosmetic issue: cap the score so the verdict
+  // reflects it, instead of leaving the structural score untouched.
+  if (hasCriticalError) {
+    score = Math.min(score, LINT_VERDICT_THRESHOLDS.revise - 1);
+  }
 
   let verdict: LintVerdict;
   if (hasCriticalError || score < LINT_VERDICT_THRESHOLDS.revise) {

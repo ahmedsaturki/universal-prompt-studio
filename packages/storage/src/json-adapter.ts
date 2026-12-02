@@ -103,11 +103,19 @@ export class JSONStorageRepository implements StorageRepository {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(
-      this.filePath,
-      JSON.stringify(this.data, null, 2),
-      "utf-8",
-    );
+    // Atomic write: serialize to a temp file in the same directory, fsync it,
+    // then rename over the target. A crash mid-write leaves the previous file
+    // intact instead of truncating it.
+    const tmpPath = `${this.filePath}.tmp-${process.pid}`;
+    const payload = JSON.stringify(this.data, null, 2);
+    const fd = fs.openSync(tmpPath, "w");
+    try {
+      fs.writeFileSync(fd, payload, "utf-8");
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmpPath, this.filePath);
   }
 
   async close(): Promise<void> {

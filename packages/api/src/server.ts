@@ -29,6 +29,7 @@ import type {
 import {
   exportPrompt,
   lintPrompt,
+  diffPrompts,
   emitHarnessArtifact,
   HARNESS_FORMATS,
   type HarnessFormat,
@@ -123,13 +124,6 @@ import {
   registerDevKey,
 } from "./keys.js";
 import { analyticsMiddleware, createAnalyticsEndpoints } from "./analytics.js";
-import {
-  createAgentInboxHandler,
-  sendAgentMailHandler,
-  listAgentMailMessagesHandler,
-  listAgentMailRepliesHandler,
-  agentMailWebhookHandler,
-} from "./agentmail/index.js";
 
 // ============================================================================
 // Webhook Manager Instance
@@ -872,7 +866,6 @@ app.post(
     }
   },
 );
-
 /**
  * Understand endpoint (Versioned)
  */
@@ -1368,6 +1361,27 @@ app.get(
 );
 
 /**
+ * Export all saved prompts as a downloadable JSON backup (Versioned)
+ */
+app.get(
+  `${API_BASE_PATH}/library/export`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const prompts = await storage.listPrompts(undefined, { limit: 10000, offset: 0, orderBy: "created", orderDir: "DESC" });
+      addRateLimitHeaders(res);
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", "attachment; filename=\"prompt-studio-backup.json\"");
+      res.setHeader("Cache-Control", "no-store");
+      res.status(200).json({ exportedAt: new Date().toISOString(), count: prompts.length, prompts });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to export library", { error: errMsg });
+    }
+  },
+);
+
+/**
  * Save a prompt to the library (Versioned)
  *
  * The web workspace calls this after compiling so the work survives a
@@ -1446,6 +1460,107 @@ app.post(
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
       sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to save prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Delete a saved prompt from the library (Versioned)
+ */
+app.delete(
+  `${API_BASE_PATH}/library/:id`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const id = req.params.id;
+      const existing = await storage.getPrompt(id);
+      if (!existing) {
+        sendError(res, 404, ERROR_TYPES.NOT_FOUND, "Prompt not found");
+        return;
+      }
+      await storage.deletePrompt(id);
+      addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
+      res.status(204).send();
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to delete prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Rename a saved prompt in the library (Versioned)
+ */
+app.put(
+  `${API_BASE_PATH}/library/:id`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const id = req.params.id;
+      const body = req.body as { title?: string };
+      if (!body.title || typeof body.title !== "string" || !body.title.trim()) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "title",
+          message: "title is required",
+        });
+        return;
+      }
+      const existing = await storage.getPrompt(id);
+      if (!existing) {
+        sendError(res, 404, ERROR_TYPES.NOT_FOUND, "Prompt not found");
+        return;
+      }
+      const updated = await storage.updatePrompt(id, {
+        tags: { ...(existing.tags || {}), title: body.title.trim() },
+      });
+      addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ id, title: body.title.trim(), updatedAt: updated?.updatedAt });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to rename prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Compare two saved prompts structurally (Versioned)
+ */
+app.post(
+  `${API_BASE_PATH}/library/compare`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body as { a?: string; b?: string };
+      if (!body.a || !body.b) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "a/b",
+          message: "Both 'a' and 'b' prompt ids are required",
+        });
+        return;
+      }
+      const [pa, pb] = await Promise.all([
+        storage.getPrompt(body.a),
+        storage.getPrompt(body.b),
+      ]);
+      if (!pa || !pb) {
+        sendError(res, 404, ERROR_TYPES.NOT_FOUND, "Prompt not found");
+        return;
+      }
+      const diff = diffPrompts(pa.content, pb.content);
+      addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ a: body.a, b: body.b, diff });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to compare prompts", {
         error: errMsg,
       });
     }
@@ -2861,51 +2976,6 @@ app.get(
   getWebhookDeliveriesHandler,
 );
 
-// ============================================================================
-// AgentMail Endpoints (agent inbox, outbound mail, signed inbound replies)
-// ============================================================================
-
-/**
- * Agent inbox - POST /v1/agentmail/inbox
- */
-app.post(
-  `${API_BASE_PATH}/agentmail/inbox`,
-  authMiddleware,
-  createAgentInboxHandler,
-);
-
-/**
- * Send or reply - POST /v1/agentmail/send
- */
-app.post(
-  `${API_BASE_PATH}/agentmail/send`,
-  authMiddleware,
-  sendAgentMailHandler,
-);
-
-/**
- * Received mail - GET /v1/agentmail/messages
- */
-app.get(
-  `${API_BASE_PATH}/agentmail/messages`,
-  authMiddleware,
-  listAgentMailMessagesHandler,
-);
-
-/**
- * Handled replies - GET /v1/agentmail/replies
- */
-app.get(
-  `${API_BASE_PATH}/agentmail/replies`,
-  authMiddleware,
-  listAgentMailRepliesHandler,
-);
-
-/**
- * AgentMail inbound webhook - POST /v1/agentmail/webhook
- * Authenticated by the Svix signature, not an API key.
- */
-app.post(`${API_BASE_PATH}/agentmail/webhook`, agentMailWebhookHandler);
 
 // ============================================================================
 // 405 Method Not Allowed Handler
@@ -2940,7 +3010,10 @@ const knownRoutes = [
   { path: "/v1/critique", methods: ["POST"] },
   { path: "/v1/refine", methods: ["POST"] },
   { path: "/v1/decompose", methods: ["POST"] },
-  { path: "/v1/library", methods: ["GET"] },
+  { path: "/v1/library", methods: ["GET", "POST"] },
+  { path: "/v1/library/export", methods: ["GET"] },
+  { path: "/v1/library/:id", methods: ["PUT", "DELETE"] },
+  { path: "/v1/library/compare", methods: ["POST"] },
   { path: "/v1/export", methods: ["POST"] },
   { path: "/v1/servers", methods: ["GET", "POST"] },
   { path: "/v1/servers/:id", methods: ["GET", "PATCH", "DELETE"] },
@@ -2952,11 +3025,6 @@ const knownRoutes = [
   { path: "/v1/webhooks", methods: ["GET", "POST"] },
   { path: "/v1/webhooks/:id", methods: ["GET", "PATCH", "DELETE"] },
   { path: "/v1/webhooks/:id/deliveries", methods: ["GET"] },
-  { path: "/v1/agentmail/inbox", methods: ["POST"] },
-  { path: "/v1/agentmail/send", methods: ["POST"] },
-  { path: "/v1/agentmail/messages", methods: ["GET"] },
-  { path: "/v1/agentmail/replies", methods: ["GET"] },
-  { path: "/v1/agentmail/webhook", methods: ["POST"] },
   { path: "/v1/templates", methods: ["GET", "POST"] },
   { path: "/v1/templates/:id", methods: ["GET", "PATCH", "DELETE"] },
   { path: "/v1/templates/:id/usage", methods: ["POST"] },

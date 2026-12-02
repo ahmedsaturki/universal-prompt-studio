@@ -92,6 +92,67 @@ export async function getLibraryItems(
   return response.json();
 }
 
+/**
+ * Rename a saved prompt in the library.
+ */
+export async function renameLibraryItem(id: string, title: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/v1/library/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ title }),
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error?.message || "Failed to rename library item");
+  }
+}
+
+export async function exportLibrary(): Promise<void> {
+  const response = await fetch(`${API_BASE}/v1/library/export`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) throw new Error("Failed to export library");
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "prompt-studio-backup.json";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function compareLibraryItems(
+  a: string,
+  b: string,
+): Promise<{ diff: any }> {
+  const response = await fetch(`${API_BASE}/v1/library/compare`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ a, b }),
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error?.message || "Failed to compare library items");
+  }
+  return response.json();
+}
+
+/**
+ * Delete a saved prompt from the library.
+ */
+export async function deleteLibraryItem(id: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/v1/library/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok && response.status !== 204) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      errorData.error?.message || "Failed to delete library item",
+    );
+  }
+}
+
 export interface TemplateSearchParams {
   search?: string;
   category?: string;

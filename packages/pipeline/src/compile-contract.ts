@@ -138,12 +138,19 @@ function questionsFromIR(ir: PromptIR): BlockingQuestion[] {
   return ir.intent.knownUnknowns
     .filter((gap) => gap.blocking)
     .slice(0, 3)
-    .map((gap, index) => ({
-      id: `gap_${index + 1}`,
-      question: gap.description,
-      hasDefault: gap.defaultValue !== undefined && gap.defaultValue !== "",
-      defaultValue: gap.defaultValue,
-    }));
+    .map((gap, index) => {
+      const slug = gap.description
+        .substring(0, 20)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      return {
+        id: `gap_${slug || "q"}_${index}`,
+        question: gap.description,
+        hasDefault: gap.defaultValue !== undefined && gap.defaultValue !== "",
+        defaultValue: gap.defaultValue,
+      };
+    });
 }
 
 /**

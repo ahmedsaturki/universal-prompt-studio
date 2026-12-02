@@ -541,25 +541,25 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
             className: "bg-card rounded-lg shadow-sm p-6 mb-4",
             "aria-label": "Create a Prompt section",
           },
-          React.createElement(
-            "div",
-            { className: "flex justify-between items-center mb-3" },
-            React.createElement(
-              "h2",
-              { className: "text-xl font-semibold text-text" },
-              "Create a Prompt",
+                      React.createElement(
+              "div",
+              { className: "flex justify-between items-center mb-3" },
+              React.createElement(
+                "h2",
+                { className: "text-xl font-semibold text-text" },
+                "Create a Prompt",
+              ),
+              React.createElement(
+                Button,
+                {
+                  onClick: () => onNavigate("library"),
+                  variant: "ghost",
+                  size: "sm",
+                  className: "text-sm",
+                },
+                "View Library",
+              ),
             ),
-            React.createElement(
-              Button,
-              {
-                onClick: () => onNavigate("library"),
-                variant: "ghost",
-                size: "sm",
-                className: "text-sm",
-              },
-              "View Library",
-            ),
-          ),
           // SSE Progress overlay
           isStreaming &&
             pipelineState &&
@@ -636,6 +636,33 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
             React.createElement(
               "div",
               { className: "mt-3 flex flex-wrap items-center gap-2" },
+              React.createElement(
+                "input",
+                {
+                  id: "prompt-file-upload",
+                  type: "file",
+                  accept: ".md,.txt,.prompt",
+                  style: { display: "none" },
+                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    const r = new FileReader();
+                    r.onload = () => setContent(String(r.result || ""));
+                    r.readAsText(f);
+                    e.target.value = "";
+                  },
+                  "aria-label": "Upload prompt file",
+                },
+              ),
+              React.createElement(
+                "label",
+                {
+                  htmlFor: "prompt-file-upload",
+                  className:
+                    "px-3 py-2 text-sm bg-subtle hover:bg-muted rounded border border-border cursor-pointer",
+                },
+                "Upload file",
+              ),
               React.createElement(
                 "select",
                 {

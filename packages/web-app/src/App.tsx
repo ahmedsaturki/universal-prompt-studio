@@ -81,6 +81,11 @@ export const ExportDialog = React.lazy(
 
 const App: React.FC = () => {
   const [language, setLanguage] = React.useState<"en" | "ar">("en");
+
+  React.useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+  }, [language]);
   const [currentScreen, setCurrentScreen] = React.useState<
     "capture" | "workspace" | "test-bench" | "refine" | "decompose" | "library"
   >("capture");
