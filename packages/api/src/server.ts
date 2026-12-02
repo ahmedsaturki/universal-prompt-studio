@@ -93,7 +93,7 @@ import {
   type PromptEntity,
   type PromptFilters,
 } from "@prompt-studio/storage";
-import { compilePrompt } from "@prompt-studio/pipeline";
+import { compilePrompt, explainPrompt } from "@prompt-studio/pipeline";
 import {
   securityHeadersMiddleware,
   createRateLimitMiddleware,
@@ -3089,6 +3089,8 @@ const knownRoutes = [
   { path: "/v1/library/:id/fork", methods: ["POST"] },
   { path: "/v1/badge", methods: ["GET"] },
   { path: "/v1/audit", methods: ["GET"] },
+  { path: "/v1/compile/targets", methods: ["POST"] },
+  { path: "/v1/explain", methods: ["POST"] },
   { path: "/v1/export", methods: ["POST"] },
   { path: "/v1/servers", methods: ["GET", "POST"] },
   { path: "/v1/servers/:id", methods: ["GET", "PATCH", "DELETE"] },
@@ -3971,6 +3973,97 @@ app.get(
     const limit = Number((req.query as any)?.limit) || 100;
     addRateLimitHeaders(res);
     res.json({ entries: getAuditEntries(limit), requestId: (req as any).id });
+  },
+);
+
+// ============================================================================
+// Multi-target compile: compile one input to several targets at once
+// ============================================================================
+
+app.post(
+  `${API_BASE_PATH}/compile/targets`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body: any = req.body || {};
+      if (!body.content || typeof body.content !== "string" || !body.content.trim()) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "content",
+          message: "Content is required and must be a non-empty string",
+        });
+        return;
+      }
+      const targets: string[] = Array.isArray(body.targets)
+        ? body.targets
+        : ["chat_completion"];
+      if (targets.length === 0 || targets.length > 8) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "targets",
+          message: "targets must be an array of 1-8 target ids",
+        });
+        return;
+      }
+      const results: Array<{
+        targetId: string;
+        prompt: string;
+        score: number;
+        hash?: string;
+      }> = [];
+      for (const t of targets) {
+        try {
+          const compiled = await compilePrompt(body.content, { targetId: t });
+          results.push({
+            targetId: t,
+            prompt: compiled.rendered,
+            score: compiled.lint.score,
+            hash: compiled.hash,
+          });
+        } catch (err) {
+          results.push({
+            targetId: t,
+            prompt: "",
+            score: 0,
+            hash: undefined,
+          });
+        }
+      }
+      addRateLimitHeaders(res);
+      res.json({ results, requestId: (req as any).id });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to compile targets", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+// ============================================================================
+// Explain a compiled prompt (no model)
+// ============================================================================
+
+app.post(
+  `${API_BASE_PATH}/explain`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body: any = req.body || {};
+      if (!body.ir || typeof body.ir !== "object") {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir",
+          message: "ir is required and must be an object",
+        });
+        return;
+      }
+      const explanation = explainPrompt(body.ir);
+      addRateLimitHeaders(res);
+      res.json({ explanation, requestId: (req as any).id });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to explain prompt", {
+        error: errMsg,
+      });
+    }
   },
 );
 

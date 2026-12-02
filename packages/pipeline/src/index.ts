@@ -23,6 +23,7 @@ export {
   answerIR,
   questionsForIR,
   exportForHarness,
+  explainPrompt,
 } from "./compile-contract.js";
 
 // Bilingual signal extraction
