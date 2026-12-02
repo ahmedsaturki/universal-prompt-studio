@@ -12,7 +12,8 @@ import "./styles/index.css";
 
 import type { RateLimitStatus } from "./types/index";
 import type { TestBench } from "./types/testBench";
-import type { PromptIR } from "@prompt-studio/core";
+import { diffPrompts } from "@prompt-studio/core";
+import type { PromptDiff, PromptIR } from "@prompt-studio/core";
 
 // ============================================================================
 // Imports for App Component
@@ -234,6 +235,7 @@ const App: React.FC = () => {
     "capture" | "workspace" | "test-bench" | "refine" | "decompose" | "library"
   >("capture");
   const [result, setResult] = React.useState<CompileResult | null>(null);
+  const [lastDiff, setLastDiff] = React.useState<PromptDiff | null>(null);
   const [rateLimit, setRateLimit] = React.useState<RateLimitStatus>({
     remaining: 100,
     limit: 100,
@@ -1358,7 +1360,17 @@ const App: React.FC = () => {
     setError: (v: string | null) => void;
     onBack: () => void;
     onIrChange?: (ir: NonNullable<CompileResult["ir"]>) => void;
-  }> = ({ result, error, loading, setLoading, setError, onBack, onIrChange }) => {
+    diff?: PromptDiff | null;
+  }> = ({
+    result,
+    error,
+    loading,
+    setLoading,
+    setError,
+    onBack,
+    onIrChange,
+    diff,
+  }) => {
     if (!result?.ir) {
       return React.createElement(
         "div",
@@ -1460,7 +1472,11 @@ const App: React.FC = () => {
       ),
 
       // Structural lint, blocking questions, and harness export
-      React.createElement(StudioPanel, { ir: result.ir, onIrChange }),
+      React.createElement(StudioPanel, {
+        ir: result.ir,
+        onIrChange,
+        diff: diff ?? null,
+      }),
 
       // Intent Structure
       React.createElement(
@@ -1775,10 +1791,15 @@ const App: React.FC = () => {
               setLoading,
               setError,
               onBack: handleGoBack,
-              onIrChange: (ir) =>
+              diff: lastDiff,
+              onIrChange: (ir) => {
+                if (result?.ir?.rendered) {
+                  setLastDiff(diffPrompts(result.ir.rendered, ir.rendered || ""));
+                }
                 setResult((prev) =>
                   prev ? { ...prev, ir, prompt: ir.rendered || prev.prompt } : prev,
-                ),
+                );
+              },
             }),
           currentScreen === "test-bench" &&
             React.createElement(TestBenchScreen, {

@@ -558,11 +558,21 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - Web app is same-origin now: `API_BASE_URL` defaults to `/v1`, `vite.config.ts` proxies `/v1` to the API (`PROMPT_STUDIO_API_URL`, default `127.0.0.1:3100`), binds `0.0.0.0:3000`, and allows only the exact `VITE_ALLOWED_HOSTS` list. `templateService`/`apiClient` no longer hardcode `localhost:3000`.
 - Local auth: outside production the API registers `PROMPT_STUDIO_DEV_KEY` (default `sk_dev_local_prompt_studio_key_32chars`) via `registerDevKey`, so the bundled app works without a key exchange. Production never registers it.
 
+## Phase 21: Reproducible IR, questions from the compiler, save-to-library ✅ (2026-12-02)
+
+- `sourceHash` is a real SHA-256 of the input (was `""`), set on the IR and stored as `contentHash`; `/v1/compile` always returns the hashed IR.
+- `/v1/compile` now returns `questions` (from `questionsForIR`), so CLI, MCP, skill and web read the same blocking questions instead of guessing from `knownUnknowns`.
+- `POST /v1/library` saves a compiled prompt (SHA-256 `contentHash`, tags `source: web`); the workspace has a **Save to library** button and the prompt survives a reload.
+- The workspace shows **What your answer changed**: score delta plus added/removed lines (`diffPrompts`), lifted to `App` state because screen components are declared inside `App` and remount on every parent update.
+- `packages/core/src/index.ts` re-exported the `Decomposition` type as a value; TypeScript elided it but esbuild (Vite dev, serving `/@fs` sources) kept the import and the whole app failed to boot. Now `export type`.
+- `vite.config.ts` alias for `@prompt-studio/core` is an absolute `path.resolve(__dirname, "../core/src")`; the previous relative value never resolved and only type-only imports hid it.
+- New test file `packages/api/tests/endpoint-tests/answers-and-harness.test.ts` (22 tests): auth, validation, all six harness formats, byte-identical re-renders, answer application, library save + search.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
 - `npm run build` (`tsc -b`) — clean, exit 0.
-- Test suite (34 files, excluding the pre-existing `sse-compile-stream` hang) — **546 / 546 passed, 192 suites, 0 failed, ~23s**, exit 0.
+- Test suite (35 files, excluding the pre-existing `sse-compile-stream` hang) — **568 / 568 passed, 193 suites, 0 failed**, exit 0.
 - Command: `RATE_LIMIT_MAX_REQUESTS=100000 RATE_LIMIT_BURST_LIMIT=100000 node --test --test-force-exit --test-timeout=120000 <files>`
 - New coverage: `lint`, `harness`, `no-network`, `diff`, `tokens`, `security-checks` (core) and `compile-contract`, `guided-loop` (pipeline).
 - CLI smoke test (real runs): `--help`, `compile` from stdin, `lint --min-score` returning exit 2, `export --all` writing 6 files + manifest, `install --dry-run`.
@@ -570,7 +580,8 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ### What was NOT verified
 - Only the lint panel, the answers loop and the harness export were browser-checked; other screens (Refine, Decompose, Test Bench, Library dialogs) were not exercised.
-- Screenshot export/download buttons were rendered but not driven to completion.
+- The Download button was rendered but not driven to completion (the file content was inspected in the preview textarea instead); Save to library was driven and confirmed through `GET /v1/library`.
+- The screen components are declared inside `App`, so every parent update remounts the active screen. The diff was lifted to `App` to survive that; other local screen state still resets on re-render.
 - Electron packaging / installer.
 - Hosted deployment, multi-user isolation.
 - `npm test` at the repository root still does not pass `--test-force-exit`, so `packages/api/tests/endpoint-tests/sse-compile-stream.test.ts` hangs (pre-existing, proven before this change).

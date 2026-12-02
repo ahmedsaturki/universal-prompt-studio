@@ -71,11 +71,8 @@ export {
 } from "./redaction.js";
 
 // Phase 6: Decomposition tool
-export {
-  Decomposition,
-  decomposePrompt,
-  TWO_STEP_CHAIN_TARGET,
-} from "./decomposition.js";
+export type { Decomposition } from "./decomposition.js";
+export { decomposePrompt, TWO_STEP_CHAIN_TARGET } from "./decomposition.js";
 
 // Structural lint (deterministic, no model)
 export type {

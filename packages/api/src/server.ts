@@ -8,12 +8,13 @@
 import express, { Request, Response, NextFunction, Application } from "express";
 import helmet from "helmet";
 import cors from "cors";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import {
   initializePipeline,
   createPipelineContext,
   refineIR,
   answerIR,
+  questionsForIR,
 } from "@prompt-studio/pipeline";
 import { PipelineRunner } from "@prompt-studio/pipeline";
 import type { PipelineConfig } from "@prompt-studio/pipeline";
@@ -794,11 +795,17 @@ app.post(
       // Add rate limit headers
       addRateLimitHeaders(res);
 
+      // The hash identifies the exact input; it makes identical inputs
+      // comparable and reproducible (no model is involved).
+      const sourceHash = createHash("sha256")
+        .update(body.content)
+        .digest("hex");
+
       // Create initial IR from input
       const ir: PromptIR = {
         schemaVersion: "1.0.0",
         id: generateId(),
-        sourceHash: "",
+        sourceHash,
         outputLanguage: body.outputLanguage || "en",
         intent: createDefaultIntent(body.content),
         target: body.targetId
@@ -864,7 +871,10 @@ app.post(
       const result = await runner.run(ir, context);
 
       const response: CompileResponse = {
-        ir: result.ir,
+        ir: { ...result.ir, sourceHash },
+        // Same questions the panel shows, so every surface (web, CLI, MCP)
+        // can ask them without guessing from the IR.
+        questions: questionsForIR(result.ir),
         results: result.results.map((r) => ({
           stage: r.stage,
           success: r.success,
@@ -1360,6 +1370,74 @@ app.get(
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
       sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to search library", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
+ * Save a prompt to the library (Versioned)
+ *
+ * The web workspace calls this after compiling so the work survives a
+ * reload instead of being lost when the tab closes.
+ */
+app.post(
+  `${API_BASE_PATH}/library`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const body = req.body as {
+        content?: string;
+        title?: string;
+        targetId?: string;
+        outputLanguage?: string;
+        tags?: Record<string, string>;
+      };
+
+      if (!body.content || typeof body.content !== "string") {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "content",
+          message: "Content is required and must be a string",
+        });
+        return;
+      }
+
+      if (!body.content.trim()) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "content",
+          message: "Content must not be whitespace-only",
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const tags: Record<string, string> = {
+        ...(body.tags || {}),
+        ...(body.title ? { title: body.title } : {}),
+        source: "web",
+      };
+      const id = await storage.createPrompt({
+        id: generateId(),
+        contentHash: createHash("sha256").update(body.content).digest("hex"),
+        content: body.content,
+        targetId: body.targetId || "chat_completion",
+        outputLanguage: body.outputLanguage || "en",
+        tags,
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+      });
+
+      addRateLimitHeaders(res);
+      res.status(201).json({
+        id,
+        createdAt: now,
+        requestId: (req as any).id,
+      });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to save prompt", {
         error: errMsg,
       });
     }

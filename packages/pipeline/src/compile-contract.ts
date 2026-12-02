@@ -128,6 +128,10 @@ function resolveTarget(targetId: string): { id: string; version: string } {
   return { id: target.id, version: target.version };
 }
 
+export function questionsForIR(ir: PromptIR): BlockingQuestion[] {
+  return questionsFromIR(ir);
+}
+
 function questionsFromIR(ir: PromptIR): BlockingQuestion[] {
   return ir.intent.knownUnknowns
     .filter((gap) => gap.blocking)

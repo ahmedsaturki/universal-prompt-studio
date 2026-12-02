@@ -10,6 +10,7 @@
  */
 
 import React from "react";
+import type { PromptDiff } from "@prompt-studio/core";
 import type {
   HarnessArtifact,
   PromptIR,
@@ -69,11 +70,14 @@ function verdictColor(verdict: PromptLintResult["verdict"]): string {
 export interface StudioPanelProps {
   ir: PromptIR;
   onIrChange?: (ir: PromptIR) => void;
+  /** Difference between the prompt before and after the last answer. */
+  diff?: PromptDiff | null;
 }
 
 export const StudioPanel: React.FC<StudioPanelProps> = ({
   ir,
   onIrChange,
+  diff = null,
 }) => {
   const [activeIr, setActiveIr] = React.useState<PromptIR>(ir);
   const [lint, setLint] = React.useState<PromptLintResult | null>(null);
@@ -88,6 +92,10 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
   const [answers, setAnswers] = React.useState<Record<string, string>>({});
   const [answerError, setAnswerError] = React.useState<string | null>(null);
   const [answering, setAnswering] = React.useState(false);
+  const [saveState, setSaveState] = React.useState<
+    "idle" | "saving" | "saved"
+  >("idle");
+  const [saveError, setSaveError] = React.useState<string | null>(null);
 
   // Blocking gaps come first; non-blocking gaps are still worth answering
   // because an answer replaces an inference the compiler made.
@@ -164,6 +172,24 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
       );
     } finally {
       setAnswering(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaveState("saving");
+    setSaveError(null);
+    try {
+      await post("/library", {
+        content: activeIr.rendered || "",
+        targetId: activeIr.target?.id,
+        outputLanguage: activeIr.outputLanguage,
+      });
+      setSaveState("saved");
+    } catch (error) {
+      setSaveState("idle");
+      setSaveError(
+        error instanceof Error ? error.message : "Could not save to library",
+      );
     }
   };
 
@@ -338,11 +364,65 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
         </div>
       )}
 
+      {/* ================= What the answer changed ================= */}
+      {diff && (
+        <div className="bg-card p-4 rounded-lg border border-border">
+          <h3 className="text-lg font-medium text-text mb-1">
+            What your answer changed
+            <span className="ml-2 text-xs font-normal text-muted">
+              score {diff.scoreBefore} → {diff.scoreAfter} (
+              {diff.scoreDelta >= 0 ? "+" : ""}
+              {diff.scoreDelta}), +{diff.addedLines.length} / −
+              {diff.removedLines.length} lines
+            </span>
+          </h3>
+          {diff.summary && (
+            <p className="text-sm text-muted mb-2">{diff.summary}</p>
+          )}
+          <ul className="space-y-0.5 text-xs font-mono">
+            {diff.removedLines.slice(0, 8).map((line, index) => (
+              <li
+                key={`removed-${index}`}
+                className="text-red-600 dark:text-red-400 whitespace-pre-wrap"
+              >
+                − {line.replace(/^[-+]\s*/, "")}
+              </li>
+            ))}
+            {diff.addedLines.slice(0, 8).map((line, index) => (
+              <li
+                key={`added-${index}`}
+                className="text-green-600 dark:text-green-400 whitespace-pre-wrap"
+              >
+                + {line.replace(/^[-+]\s*/, "")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* ================= Harness export ================= */}
       <div className="bg-card p-4 rounded-lg border border-border">
-        <h3 className="text-lg font-medium text-text mb-1">
-          Export for your harness
-        </h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-medium text-text mb-1">
+            Export for your harness
+          </h3>
+          <button
+            onClick={() => void handleSave()}
+            disabled={saveState !== "idle" || !activeIr.rendered}
+            className="px-3 py-1 text-xs bg-subtle hover:bg-muted rounded disabled:opacity-50"
+          >
+            {saveState === "saving"
+              ? "Saving…"
+              : saveState === "saved"
+                ? "Saved to library ✓"
+                : "Save to library"}
+          </button>
+        </div>
+        {saveError && (
+          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+            {saveError}
+          </p>
+        )}
         <p className="text-sm text-muted mb-3">
           The file the tool actually reads. Rendered from the current prompt.
         </p>

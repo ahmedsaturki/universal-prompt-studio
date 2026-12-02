@@ -21,6 +21,7 @@ export {
   improvePrompt,
   refineIR,
   answerIR,
+  questionsForIR,
   exportForHarness,
 } from "./compile-contract.js";
 

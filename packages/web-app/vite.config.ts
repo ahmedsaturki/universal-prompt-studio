@@ -105,7 +105,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": "/src",
-      "@prompt-studio/core": "../core/src",
+      "@prompt-studio/core": path.resolve(__dirname, "../core/src"),
     },
   },
 });

@@ -92,6 +92,13 @@ export interface CompileResponse {
     assumptions?: Assumption[];
     error?: string;
   }>;
+  /** Questions the compiler needs answered (deterministic, no model) */
+  questions?: Array<{
+    id: string;
+    question: string;
+    hasDefault: boolean;
+    defaultValue?: string;
+  }>;
   /** Trace ID for debugging */
   traceId: string;
   /** Request ID */
