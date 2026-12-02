@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface CommandItem {
   id: string;
@@ -17,6 +17,7 @@ export const CommandPalette: React.FC<Props> = ({ open, onClose, commands }) => 
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -40,35 +41,70 @@ export const CommandPalette: React.FC<Props> = ({ open, onClose, commands }) => 
     if (active >= filtered.length) setActive(Math.max(0, filtered.length - 1));
   }, [filtered.length, active]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
+  // Focus trap: keep Tab/Shift+Tab within the palette while open.
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!open) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
-      } else if (e.key === "ArrowDown") {
+        return;
+      }
+      if (e.key === "ArrowDown") {
         e.preventDefault();
         setActive((a) => Math.min(filtered.length - 1, a + 1));
-      } else if (e.key === "ArrowUp") {
+        return;
+      }
+      if (e.key === "ArrowUp") {
         e.preventDefault();
         setActive((a) => Math.max(0, a - 1));
-      } else if (e.key === "Enter") {
+        return;
+      }
+      if (e.key === "Enter") {
         e.preventDefault();
         const cmd = filtered[active];
         if (cmd) {
           cmd.run();
           onClose();
         }
+        return;
       }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, filtered, active, onClose]);
+      if (e.key === "Tab") {
+        const container = containerRef.current;
+        if (!container) return;
+        const focusables = container.querySelectorAll<HTMLElement>(
+          'input, button, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    },
+    [open, filtered, active, onClose],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, handleKeyDown]);
 
   if (!open) return null;
 
+  const activeId = filtered[active]?.id;
+
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
       onClick={onClose}
       style={{
         position: "fixed",
@@ -82,6 +118,7 @@ export const CommandPalette: React.FC<Props> = ({ open, onClose, commands }) => 
       }}
     >
       <div
+        ref={containerRef}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "min(560px, 90vw)",
@@ -93,9 +130,13 @@ export const CommandPalette: React.FC<Props> = ({ open, onClose, commands }) => 
       >
         <input
           ref={inputRef}
+          type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Type a command…"
+          aria-label="Search commands"
+          aria-controls="command-palette-list"
+          aria-activedescendant={activeId ? `cmd-${activeId}` : undefined}
           style={{
             width: "100%",
             padding: "12px 16px",
@@ -106,13 +147,23 @@ export const CommandPalette: React.FC<Props> = ({ open, onClose, commands }) => 
             boxSizing: "border-box",
           }}
         />
-        <div style={{ maxHeight: 320, overflow: "auto" }}>
+        <div
+          id="command-palette-list"
+          role="listbox"
+          aria-label="Commands"
+          style={{ maxHeight: 320, overflow: "auto" }}
+        >
           {filtered.length === 0 && (
-            <div style={{ padding: 16, color: "#888" }}>No commands found.</div>
+            <div style={{ padding: 16, color: "#888" }} role="status">
+              No commands found.
+            </div>
           )}
           {filtered.map((cmd, i) => (
             <div
               key={cmd.id}
+              id={`cmd-${cmd.id}`}
+              role="option"
+              aria-selected={i === active}
               onClick={() => {
                 cmd.run();
                 onClose();
