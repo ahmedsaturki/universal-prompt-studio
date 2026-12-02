@@ -1,0 +1,330 @@
+[
+  {
+    "input": "Write a one-paragraph release note for a prompt compiler.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite a one-paragraph release note for a prompt compiler.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Summarise a meeting transcript with speaker labels into 3 bullets.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nSummarise a meeting transcript with speaker labels into 3 bullets.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "I want a launch plan for a small coffee shop in Cairo. Must stay under 600 words. Do not recommend paid ads.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\na launch plan for a small coffee shop in Cairo. Must stay under 600 words. Do not recommend paid ads.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement: stay under 600 words\n- Prohibition: Do not recommend paid ads.\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "You are a senior content strategist. Task: write a launch plan. Context: opens next month, no budget. Success criteria: three channels. Output format: markdown.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nYou are a senior content strategist. Task: write a launch plan. Context: opens next month, no budget\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- No known unknowns identified\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 85,
+    "verdict": "pass",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Translate the following English text to Arabic faithfully.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nTranslate the following English text to Arabic faithfully.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Review this code for security vulnerabilities and suggest fixes.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nReview this code for security vulnerabilities and suggest fixes.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Generate a weekly report template for a support team. Success criteria: lists five metrics. Output format: markdown table.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nGenerate a weekly report template for a support team\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- No known unknowns identified\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Classify customer support tickets into billing, technical, or general.",
+    "rendered": "<instructions>\n<context>\nAudience: customers\n</context>\n\n<task>\nClassify customer support tickets into billing, technical, or general.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Extract all dates and numbers from the transcript.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nExtract all dates and numbers from the transcript.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Write a haiku about autumn.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite a haiku about autumn.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "أنت مستشار تسويق. المهمة: خطة لمتجر قهوة. السياق: ميزانية محدودة. لازم تكون أقل من 600 كلمة. معيار النجاح: ثلاث قنوات. صيغة المخرج: جدول.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nأنت مستشار تسويق. المهمة: خطة لمتجر قهوة. السياق: ميزانية محدودة. لازم تكون أقل من 600 كلمة\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nثلاث قنوات\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- لازم تكون أقل من 600 كلمة.\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 85,
+    "verdict": "pass",
+    "questions": 0,
+    "inputLanguage": "ar"
+  },
+  {
+    "input": "اكتب ملخصًا من فقرة واحدة عن اجتماع.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nاكتب ملخصًا من فقرة واحدة عن اجتماع.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "ar"
+  },
+  {
+    "input": "أنت كاتب تقني. المهمة: توثيق API. السياق: REST. القيود: بدون افتراضات. мعيار النجاح: أمثلة. صيغة المخرج: markdown.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nأنت كاتب تقني. المهمة: توثيق API. السياق: REST\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- القيود: بدون افتراضات.\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 85,
+    "verdict": "pass",
+    "questions": 0,
+    "inputLanguage": "ar"
+  },
+  {
+    "input": "Debug this function: it returns undefined for empty arrays.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nDebug this function: it returns undefined for empty arrays.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Compare two prompts and list the differences.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nCompare two prompts and list the differences.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Refactor this module to use async/await.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nRefactor this module to use async/await.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Write unit tests for the login flow.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite unit tests for the login flow.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Explain recursion to a 10-year-old.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nExplain recursion to a 10-year-old.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Draft an email declining a meeting politely.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nDraft an email declining a meeting politely.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Create a JSON schema for a user profile.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nCreate a JSON schema for a user profile.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "List pros and cons of microservices.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nList pros and cons of microservices.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Plan a 3-day itinerary for Tokyo.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nPlan a 3-day itinerary for Tokyo.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Write a regex to validate email addresses.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite a regex to validate email addresses.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Summarise the article in 50 words.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nSummarise the article in 50 words.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Generate 5 sample rows of CSV data for products.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nGenerate 5 sample rows of CSV data for products.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Convert this SQL query to a Prisma call.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nConvert this SQL query to a Prisma call.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Identify the main theme of this paragraph.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nIdentify the main theme of this paragraph.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Produce a changelog entry for version 2.0.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nProduce a changelog entry for version 2.0.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, measurable outcome that can be verified\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Success criteria (how to know it's done) needs specification Default if unaddressed: The output should be usable without further revision\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Write a README section for installation.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite a README section for installation.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Critique this landing page copy.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nCritique this landing page copy.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Translate technical documentation from English to Spanish.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nTranslate technical documentation from English to Spanish.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Generate a git commit message for these changes.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nGenerate a git commit message for these changes.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Outline a blog post about deterministic systems.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nOutline a blog post about deterministic systems.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Write a function that merges two sorted arrays.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite a function that merges two sorted arrays.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Explain the difference between let and const.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nExplain the difference between let and const.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Create a test plan for the checkout flow.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nCreate a test plan for the checkout flow.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Draft a privacy policy section for data collection.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nDraft a privacy policy section for data collection.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Summarise this PR in one sentence.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nSummarise this PR in one sentence.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Generate a Slack message announcing a release.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nGenerate a Slack message announcing a release.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "Write a concise error message for invalid input.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nWrite a concise error message for invalid input.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 48,
+    "verdict": "fail",
+    "questions": 0,
+    "inputLanguage": "en"
+  },
+  {
+    "input": "أنت مساعد. المهمة: إجابة. السياق: عام.",
+    "rendered": "<instructions>\n<context>\nAudience: user\n</context>\n\n<task>\nأنت مساعد. المهمة: إجابة. السياق: عام.\n</task>\n\n\n\nFollow the requested output format\n\n<success_criteria>\nClear, actionable prompt that produces reliable results\n</success_criteria>\n</instructions>\n\n## Hard Constraints\n- Mandatory requirement\n\n## Preferences\n- No preferences specified\n\n## Non-Goals (Explicitly Out of Scope)\n- No non-goals specified\n\n## Known Unknowns\n- Output format not specified Default if unaddressed: Text format with appropriate structure\n\n## Contradictions\n- No contradictions detected\n\n## Anticipated Failure Modes\n- No anticipated failure modes\n\n## Target-Specific Constraints\n- Success criteria required\n\n## Model Routing\n  (auto-select)",
+    "score": 85,
+    "verdict": "pass",
+    "questions": 0,
+    "inputLanguage": "ar"
+  }
+]
