@@ -567,6 +567,9 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - `packages/core/src/index.ts` re-exported the `Decomposition` type as a value; TypeScript elided it but esbuild (Vite dev, serving `/@fs` sources) kept the import and the whole app failed to boot. Now `export type`.
 - `vite.config.ts` alias for `@prompt-studio/core` is an absolute `path.resolve(__dirname, "../core/src")`; the previous relative value never resolved and only type-only imports hid it.
 - New test file `packages/api/tests/endpoint-tests/answers-and-harness.test.ts` (22 tests): auth, validation, all six harness formats, byte-identical re-renders, answer application, library save + search.
+- Library cards are human-readable: the saved goal (or first meaningful line) replaces raw rendered XML in `name`, the subtitle shows target/language/date, and the save sends `title`.
+- `Cache-Control: no-store` on `/v1/answers`, `/v1/export/harness` and both library routes; saved prompts are never cached by a shared proxy.
+- Verified in the browser: **Download** produced a real `CLAUDE.md` file, and the newly saved prompt appeared first in the library section with its goal as the title.
 
 ## Verified status (2026-12-01)
 

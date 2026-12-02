@@ -1115,6 +1115,7 @@ app.post(
 
       const artifact = emitHarnessArtifact(body.ir, format as HarnessFormat);
       addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
       res.json({ artifact, requestId: (req as any).id });
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
@@ -1162,6 +1163,7 @@ app.post(
 
       const result = await answerIR(body.ir, body.answers);
       addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
       res.json({
         ir: result.ir,
         lint: result.lint,
@@ -1347,11 +1349,25 @@ app.get(
         },
       );
 
+      // Library cards are read by humans: strip the rendered XML section
+      // tags so a saved prompt shows its goal, not "<instructions>".
+      const readableTitle = (p: (typeof prompts)[number]): string => {
+        const rawTitle = p.tags?.title;
+        const preferred =
+          (Array.isArray(rawTitle) ? rawTitle.join(" ") : rawTitle) ||
+          p.content;
+        const cleaned = preferred
+          .replace(/<\/?[a-z_]+>/gi, " ")
+          .replace(/^#+\s*/gm, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        return cleaned.length > 90 ? `${cleaned.slice(0, 90)}…` : cleaned;
+      };
+
       const items: LibraryResponse["items"] = prompts.map((p) => ({
         id: p.id,
-        name:
-          p.content.substring(0, 100) + (p.content.length > 100 ? "..." : ""),
-        description: `Prompt with target ${p.targetId}`,
+        name: readableTitle(p) || p.id,
+        description: `${p.targetId} · ${p.outputLanguage} · saved ${p.createdAt.slice(0, 10)}`,
         targetId: p.targetId,
         tags: p.tags,
         outputLanguage: p.outputLanguage,
@@ -1366,6 +1382,8 @@ app.get(
       };
 
       addRateLimitHeaders(res);
+      // Saved prompts belong to one caller; never let a shared cache keep them.
+      res.setHeader("Cache-Control", "no-store");
       res.json(response);
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
@@ -1430,6 +1448,7 @@ app.post(
       });
 
       addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
       res.status(201).json({
         id,
         createdAt: now,

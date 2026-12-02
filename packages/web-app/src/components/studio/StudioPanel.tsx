@@ -181,6 +181,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
     try {
       await post("/library", {
         content: activeIr.rendered || "",
+        title: (activeIr.intent?.goal || "").slice(0, 90),
         targetId: activeIr.target?.id,
         outputLanguage: activeIr.outputLanguage,
       });
