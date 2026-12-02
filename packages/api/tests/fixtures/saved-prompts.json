@@ -1,0 +1,10 @@
+[
+  { "title": "release note", "input": "Write a one-paragraph release note for a prompt compiler." },
+  { "title": "meeting summary", "input": "Summarise a meeting transcript with speaker labels into 3 bullets." },
+  { "title": "coffee launch", "input": "I want a launch plan for a small coffee shop in Cairo. Must stay under 600 words. Do not recommend paid ads." },
+  { "title": "structured plan", "input": "You are a senior content strategist. Task: write a launch plan. Context: opens next month, no budget. Success criteria: three channels. Output format: markdown." },
+  { "title": "arabic plan", "input": "أنت مستشار تسويق. المهمة: خطة لمتجر قهوة. السياق: ميزانية محدودة. لازم تكون أقل من 600 كلمة. معيار النجاح: ثلاث قنوات. صيغة المخرج: جدول." },
+  { "title": "classify tickets", "input": "Classify customer support tickets into billing, technical, or general." },
+  { "title": "weekly report", "input": "Generate a weekly report template for a support team. Success criteria: lists five metrics. Output format: markdown table." },
+  { "title": "debug function", "input": "Debug this function: it returns undefined for empty arrays." }
+]
