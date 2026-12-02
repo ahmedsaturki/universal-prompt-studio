@@ -100,6 +100,9 @@ export {
   lintPrompt,
 } from "./lint.js";
 
+// Pure-JS SHA-256 (browser-safe)
+export { sha256Hex } from "./hash.js";
+
 // Lineage tracking
 export {
   appendLineage,

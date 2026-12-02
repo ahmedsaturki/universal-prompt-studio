@@ -6,7 +6,7 @@
  * serialized templates.
  */
 
-import { createHash } from "crypto";
+import { sha256Hex } from "./hash.js";
 import type { PromptIR, Intent } from "./ir.js";
 
 export type ExternalFormat = "langchain" | "llamaindex" | "auto";
@@ -32,7 +32,7 @@ function extractVars(text: string): string[] {
 }
 
 function sha256(s: string): string {
-  return createHash("sha256").update(s).digest("hex");
+  return sha256Hex(s);
 }
 
 function defaultIntent(goal: string): Intent {

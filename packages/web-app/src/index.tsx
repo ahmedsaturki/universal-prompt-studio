@@ -194,6 +194,38 @@ if (!import.meta.env.DEV && "serviceWorker" in navigator) {
           "Service Worker registered with scope:",
           registration.scope,
         );
+
+        // Prompt the user when a new service worker is waiting to take over.
+        const notifyUpdate = () => {
+          const waiting = registration.waiting;
+          if (!waiting) return;
+          const accepted = window.confirm(
+            "A new version of Prompt Studio is available. Reload to update?",
+          );
+          if (accepted) {
+            waiting.postMessage({ type: "SKIP_WAITING" });
+            waiting.addEventListener("statechange", () => {
+              if (waiting.state === "activated") window.location.reload();
+            });
+          }
+        };
+
+        registration.addEventListener("updatefound", () => {
+          const installing = registration.installing;
+          if (!installing) return;
+          installing.addEventListener("statechange", () => {
+            if (installing.state === "installed" && navigator.serviceWorker.controller) {
+              notifyUpdate();
+            }
+          });
+        });
+
+        // Also check on focus (returning to the tab).
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") {
+            registration.update().catch(() => undefined);
+          }
+        });
       })
       .catch((err) => {
         console.error("Service Worker registration failed:", err);

@@ -9,7 +9,7 @@
 const CACHE_NAME = 'prompt-studio-v2'
 // Only pre-cache URLs guaranteed to exist. Hashed Vite assets are cached at
 // runtime by the fetch handler instead (their names change every build).
-const ASSETS_TO_CACHE = ['/', '/index.html', '/favicon.ico']
+const ASSETS_TO_CACHE = ['/', '/index.html', '/offline.html', '/manifest.webmanifest', '/favicon.ico']
 
 self.addEventListener('install', (event) => {
   console.log('Service Worker: Installing...')
@@ -111,19 +111,9 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cachedResponse = await caches.match(event.request, { ignoreVary: true })
           if (cachedResponse) return cachedResponse
-          return new Response(
-            '<!DOCTYPE html><html><head><title>Offline - Prompt Studio</title>' +
-              '<meta charset="utf-8"/>' +
-              '<style>' +
-              'body{font-family:sans-serif;padding:2rem;background:#f3f4f6;color:#111827}' +
-              '.max-w{max-width:600px;margin:0 auto;}' +
-              '.notice{background:#d1d5db;padding:1rem;border-radius:4px;margin:1rem 0}' +
-              '</style>' +
-              '</head><body><div class="max-w"><h1>Offline Mode</h1>' +
-              '<p class="notice">You are working offline. Some features may be limited.</p>' +
-              '<p>Content will be available once you are back online.</p></div></body></html>',
-            { headers: { 'Content-Type': 'text/html' } }
-          )
+          const offlinePage = await caches.match('/offline.html', { ignoreVary: true })
+          if (offlinePage) return offlinePage
+          return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } })
         })
     )
     return
