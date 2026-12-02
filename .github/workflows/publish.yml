@@ -73,12 +73,20 @@ jobs:
                 cat "/tmp/${pkg}-stage.log"
                 set -e
                 if [ $stage_status -ne 0 ]; then
+                  if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}-stage.log"; then
+                    echo "::error:: npm scope @prompt-studio does not exist on npmjs.org. Create the organization at https://www.npmjs.com/org/create (name: prompt-studio) and grant your account publish access, then re-run."
+                    exit 1
+                  fi
                   err_tail=$(tail -n 20 "/tmp/${pkg}-stage.log" | tr '\n' ' ' | cut -c1-900)
                   echo "::error:: npm stage publish failed for $pkg: ${err_tail}"
                   exit 1
                 fi
                 echo "::warning:: $pkg staged successfully; a maintainer must approve it on npmjs.com before it goes live"
               else
+                if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}.log"; then
+                  echo "::error:: npm scope @prompt-studio does not exist on npmjs.org. Create the organization at https://www.npmjs.com/org/create (name: prompt-studio) and grant your account publish access, then re-run."
+                  exit 1
+                fi
                 err_tail=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
                 echo "::error:: npm publish failed for $pkg: ${err_tail}"
                 exit 1
