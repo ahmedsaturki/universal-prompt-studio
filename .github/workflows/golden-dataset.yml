@@ -1,0 +1,41 @@
+name: Golden Dataset Regression
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  golden-dataset:
+    name: Golden dataset (corpus + saved prompts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: npm run build
+
+      - name: Run core golden (corpus snapshot)
+        run: npm run test:core
+
+      - name: Run API golden (saved prompts)
+        run: npm run test:api
+
+      - name: Upload golden files on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-dataset
+          path: |
+            packages/pipeline/tests/fixtures/corpus-golden.json
+            packages/api/tests/fixtures/saved-prompts-golden.json
+          if-no-files-found: ignore
