@@ -41,16 +41,6 @@ jobs:
           fi
           npm whoami
 
-      - name: Verify npm scope exists
-        run: |
-          set -euo pipefail
-          code=$(curl -s -o /tmp/scope.json -w "%{http_code}" "https://registry.npmjs.org/-/org/prompt-studio")
-          if [ "$code" = "404" ] || grep -q "ResourceNotFound" /tmp/scope.json; then
-            echo "::error:: npm scope @prompt-studio does not exist. Create it at https://www.npmjs.com/org/create (name: prompt-studio), grant your account publish access, then re-run."
-            exit 1
-          fi
-          echo "npm scope @prompt-studio exists (HTTP $code)"
-
       - name: Publish packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -78,12 +68,20 @@ jobs:
               cat "/tmp/${pkg}-stage.log"
               set -e
               if [ $stage_status -ne 0 ]; then
+                if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}-stage.log"; then
+                  echo "::error:: npm scope @prompt-studio does not exist or your token lacks access. Verify the org exists at https://www.npmjs.com/org/prompt-studio and that your account/token has publish access, then re-run."
+                  exit 1
+                fi
                 err=$(tail -n 20 "/tmp/${pkg}-stage.log" | tr '\n' ' ' | cut -c1-900)
                 echo "::error:: npm stage publish failed for $pkg: $err"
                 exit 1
               fi
               echo "::warning:: $pkg staged; a maintainer must approve it on npmjs.com before it goes live"
               continue
+            fi
+            if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}.log"; then
+              echo "::error:: npm scope @prompt-studio does not exist or your token lacks access. Verify the org exists at https://www.npmjs.com/org/prompt-studio and that your account/token has publish access, then re-run."
+              exit 1
             fi
             err=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
             echo "::error:: npm publish failed for $pkg: $err"
