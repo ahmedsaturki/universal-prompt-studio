@@ -39,6 +39,7 @@ import {
 } from "./services/templateService";
 import { ImportExportDialog } from "./components/templates/ImportExportDialog";
 import { StudioPanel } from "./components/studio/StudioPanel";
+import { WorkspaceScreen } from "./screens/WorkspaceScreen";
 
 // Phase 9: Analytics
 import { useAnalytics, initAnalytics } from "./analytics";
@@ -1352,222 +1353,6 @@ const App: React.FC = () => {
     );
   };
 
-  const WorkspaceScreen: React.FC<{
-    result: CompileResult | null;
-    error: string | null;
-    loading: boolean;
-    setLoading: (v: boolean) => void;
-    setError: (v: string | null) => void;
-    onBack: () => void;
-    onIrChange?: (ir: NonNullable<CompileResult["ir"]>) => void;
-    diff?: PromptDiff | null;
-  }> = ({
-    result,
-    error,
-    loading,
-    setLoading,
-    setError,
-    onBack,
-    onIrChange,
-    diff,
-  }) => {
-    if (!result?.ir) {
-      return React.createElement(
-        "div",
-        { className: "p-4", dir: language === "ar" ? "rtl" : "ltr" },
-        React.createElement(
-          "h2",
-          { className: "text-xl font-semibold text-text mb-4" },
-          "Workspace",
-        ),
-        React.createElement(
-          "p",
-          { className: "text-muted" },
-          "No prompt compiled yet. Return to the Capture screen to create one.",
-        ),
-        React.createElement(
-          "button",
-          {
-            onClick: () => setCurrentScreen("capture"),
-            className:
-              "mt-4 px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700",
-          },
-          "Back to Capture",
-        ),
-      );
-    }
-
-    return React.createElement(
-      "div",
-      { className: "p-4", dir: language === "ar" ? "rtl" : "ltr" },
-      React.createElement(
-        "header",
-        { className: "flex justify-between items-center mb-6" },
-        React.createElement(
-          "h1",
-          { className: "text-2xl font-bold text-text" },
-          result.title || "Compiled Prompt",
-        ),
-        React.createElement(
-          "button",
-          {
-            onClick: onBack,
-            className: "px-3 py-1 text-sm bg-subtle hover:bg-muted rounded",
-          },
-          "Back",
-        ),
-      ),
-      error &&
-        React.createElement(
-          "div",
-          {
-            className:
-              "mb-4 p-3 bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200 rounded",
-          },
-          error,
-        ),
-
-      // Description
-      React.createElement(
-        "div",
-        { className: "mb-6" },
-        React.createElement(
-          "h3",
-          { className: "text-lg font-medium text-text mb-2" },
-          "Description",
-        ),
-        React.createElement(
-          "p",
-          { className: "text-muted" },
-          result.description || "No description available.",
-        ),
-      ),
-
-      // Verdict badge
-      result.verdict &&
-        React.createElement(
-          "div",
-          { className: "mb-6 flex justify-center" },
-          React.createElement(VerdictBadge, { verdict: result.verdict }),
-        ),
-
-      // Generated Prompt
-      React.createElement(
-        "div",
-        { className: "mb-6" },
-        React.createElement(
-          "h3",
-          { className: "text-lg font-medium text-text mb-2" },
-          "Generated Prompt",
-        ),
-        React.createElement(
-          "div",
-          { className: "bg-card p-4 rounded-lg border border-border" },
-          React.createElement(
-            "pre",
-            { className: "whitespace-pre-wrap text-sm text-text font-mono" },
-            result.prompt || result.ir?.rendered || "(no prompt rendered)",
-          ),
-        ),
-      ),
-
-      // Structural lint, blocking questions, and harness export
-      React.createElement(StudioPanel, {
-        ir: result.ir,
-        onIrChange,
-        diff: diff ?? null,
-      }),
-
-      // Intent Structure
-      React.createElement(
-        "div",
-        { className: "mb-6" },
-        React.createElement(
-          "h3",
-          { className: "text-lg font-medium text-text mb-3" },
-          "Intent Structure",
-        ),
-        React.createElement(
-          "div",
-          { className: "bg-card p-4 rounded-lg border border-border" },
-          React.createElement(
-            "pre",
-            { className: "text-xs text-muted overflow-x-auto" },
-            JSON.stringify(result.ir, null, 2),
-          ),
-        ),
-      ),
-
-      // Scores (if available)
-      result.scores &&
-        React.createElement(
-          "div",
-          { className: "mb-6" },
-          React.createElement(
-            "h3",
-            { className: "text-lg font-medium text-text mb-3" },
-            "Scores",
-          ),
-          React.createElement(
-            "div",
-            { className: "grid grid-cols-2 md:grid-cols-4 gap-4" },
-            Object.entries(result.scores).map(([key, value]) =>
-              React.createElement(
-                "div",
-                { key, className: "bg-subtle p-3 rounded" },
-                React.createElement(
-                  "dt",
-                  { className: "text-xs text-muted" },
-                  key,
-                ),
-                React.createElement(
-                  "dd",
-                  { className: "text-sm font-medium text-text" },
-                  value.toFixed(2),
-                ),
-              ),
-            ),
-          ),
-        ),
-
-      // Actions
-      React.createElement(
-        "div",
-        { className: "flex gap-3 mt-6" },
-        React.createElement(
-          "button",
-          {
-            onClick: () => setCurrentScreen("refine"),
-            disabled: loading,
-            className:
-              "px-4 py-2 bg-secondary-600 text-white rounded hover:bg-secondary-700 disabled:opacity-50",
-          },
-          "Refine",
-        ),
-        React.createElement(
-          "button",
-          {
-            onClick: () => setCurrentScreen("decompose"),
-            disabled: loading,
-            className:
-              "px-4 py-2 bg-accent-600 text-white rounded hover:bg-accent-700 disabled:opacity-50",
-          },
-          "Decompose",
-        ),
-        React.createElement(
-          "button",
-          {
-            onClick: () => setShowExportDialog(true),
-            disabled: loading,
-            className:
-              "px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50",
-          },
-          "Export",
-        ),
-      ),
-    );
-  };
-
   const TestBenchScreen: React.FC<{
     testBench: any;
     onRunTests: () => void;
@@ -1792,6 +1577,11 @@ const App: React.FC = () => {
               setError,
               onBack: handleGoBack,
               diff: lastDiff,
+              language,
+              onBackToCapture: () => setCurrentScreen("capture"),
+              onRefine: () => setCurrentScreen("refine"),
+              onDecompose: () => setCurrentScreen("decompose"),
+              onExport: () => setShowExportDialog(true),
               onIrChange: (ir) => {
                 if (result?.ir?.rendered) {
                   setLastDiff(diffPrompts(result.ir.rendered, ir.rendered || ""));

@@ -456,7 +456,11 @@ app.delete(
 initializePipeline();
 
 // Create storage repository
-const storage = createJSONRepository("./data/prompt-studio.json");
+// A dedicated path keeps automated test runs out of real user data; the
+// default stays the same for normal use.
+const storage = createJSONRepository(
+  process.env.PROMPT_STUDIO_DATA_PATH || "./data/prompt-studio.json",
+);
 
 // ============================================================================
 // Error handling - RFC 9457 Problem Details

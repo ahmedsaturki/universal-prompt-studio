@@ -72,13 +72,68 @@ export interface StudioPanelProps {
   onIrChange?: (ir: PromptIR) => void;
   /** Difference between the prompt before and after the last answer. */
   diff?: PromptDiff | null;
+  language?: "en" | "ar";
 }
+
+const COPY = {
+  en: {
+    checks: "Structural check",
+    deterministic: "deterministic — no model",
+    recheck: "Re-check",
+    checking: "Checking…",
+    words: "words",
+    questions: "Open questions",
+    questionsHint:
+      "{t.questionsHint}",
+    answerPlaceholder: "Your answer…",
+    apply: "Apply answers",
+    applying: "Recompiling…",
+    exportTitle: "Export for your harness",
+    exportHint:
+      "{t.exportHint}",
+    format: "Format",
+    render: "Render file",
+    rendering: "Rendering…",
+    save: "Save to library",
+    saving: "Saving…",
+    saved: "Saved to library ✓",
+    diffTitle: "{t.diffTitle}",
+    copy: "Copy",
+    download: "Download",
+  },
+  ar: {
+    checks: "الفحص البنيوي",
+    deterministic: "حتمي — بلا موديل",
+    recheck: "أعد الفحص",
+    checking: "جارٍ الفحص…",
+    words: "كلمة",
+    questions: "أسئلة مفتوحة",
+    questionsHint: "الإجابة تستبدل الافتراض وتعيد تركيب الـprompt.",
+    answerPlaceholder: "إجابتك…",
+    apply: "طبّق الإجابات",
+    applying: "جارٍ إعادة التركيب…",
+    exportTitle: "صدّر لـharness",
+    exportHint: "الملف الذي يقرأه الأداة فعلًا، منسوخ من الـprompt الحالي.",
+    format: "الصيغة",
+    render: "أنشئ الملف",
+    rendering: "جارٍ الإنشاء…",
+    save: "احفظ في المكتبة",
+    saving: "جارٍ الحفظ…",
+    saved: "محفوظ في المكتبة ✓",
+    diffTitle: "ما غيّرته إجابتك",
+    copy: "نسخ",
+    download: "تنزيل",
+  },
+} as const;
 
 export const StudioPanel: React.FC<StudioPanelProps> = ({
   ir,
   onIrChange,
   diff = null,
+  language = "en",
 }) => {
+  const t = COPY[language];
+  const rtl = language === "ar";
   const [activeIr, setActiveIr] = React.useState<PromptIR>(ir);
   const [lint, setLint] = React.useState<PromptLintResult | null>(null);
   const [lintError, setLintError] = React.useState<string | null>(null);
@@ -215,14 +270,18 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
   };
 
   return (
-    <section className="mb-6 space-y-4" aria-label="Prompt studio checks">
+    <section
+      className="mb-6 space-y-4"
+      aria-label="Prompt studio checks"
+      dir={rtl ? "rtl" : "ltr"}
+    >
       {/* ================= Structural check ================= */}
       <div className="bg-card p-4 rounded-lg border border-border">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-medium text-text">
-            Structural check
+            {t.checks}
             <span className="ml-2 text-xs font-normal text-muted">
-              deterministic — no model
+              {t.deterministic}
             </span>
           </h3>
           <button
@@ -230,7 +289,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
             disabled={linting}
             className="px-3 py-1 text-sm bg-subtle hover:bg-muted rounded disabled:opacity-50"
           >
-            {linting ? "Checking…" : "Re-check"}
+            {linting ? t.checking : t.recheck}
           </button>
         </div>
 
@@ -253,7 +312,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                 {lint.verdict}
               </span>
               <span className="text-xs text-muted">
-                {lint.wordCount} words
+                {lint.wordCount} {t.words}
               </span>
             </div>
 
@@ -316,7 +375,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
       {questions.length > 0 && (
         <div className="bg-card p-4 rounded-lg border border-border">
           <h3 className="text-lg font-medium text-text mb-1">
-            Open questions
+            {t.questions}
           </h3>
           <p className="text-sm text-muted mb-3">
             Answers replace the inferred assumption and recompile the prompt.
@@ -342,7 +401,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                       [gap.description]: event.target.value,
                     }))
                   }
-                  placeholder={gap.defaultValue || "Your answer…"}
+                  placeholder={gap.defaultValue || t.answerPlaceholder}
                   className="w-full px-3 py-2 text-sm rounded border border-border bg-subtle text-text"
                 />
               </label>
@@ -360,7 +419,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
             disabled={answering}
             className="mt-3 px-4 py-2 text-sm bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50"
           >
-            {answering ? "Recompiling…" : "Apply answers"}
+            {answering ? t.applying : t.apply}
           </button>
         </div>
       )}
@@ -405,7 +464,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
       <div className="bg-card p-4 rounded-lg border border-border">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-medium text-text mb-1">
-            Export for your harness
+            {t.exportTitle}
           </h3>
           <button
             onClick={() => void handleSave()}
@@ -413,10 +472,10 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
             className="px-3 py-1 text-xs bg-subtle hover:bg-muted rounded disabled:opacity-50"
           >
             {saveState === "saving"
-              ? "Saving…"
+              ? t.saving
               : saveState === "saved"
-                ? "Saved to library ✓"
-                : "Save to library"}
+                ? t.saved
+                : t.save}
           </button>
         </div>
         {saveError && (
@@ -430,7 +489,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
 
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex-1 min-w-[220px]">
-            <span className="block text-xs text-muted mb-1">Format</span>
+            <span className="block text-xs text-muted mb-1">{t.format}</span>
             <select
               value={format}
               onChange={(event) => {
@@ -452,7 +511,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
             disabled={exporting}
             className="px-4 py-2 text-sm bg-secondary-600 text-white rounded hover:bg-secondary-700 disabled:opacity-50"
           >
-            {exporting ? "Rendering…" : "Render file"}
+            {exporting ? t.rendering : t.render}
           </button>
         </div>
 
@@ -473,13 +532,13 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                   onClick={() => void copy()}
                   className="px-3 py-1 text-xs bg-subtle hover:bg-muted rounded"
                 >
-                  Copy
+                  {t.copy}
                 </button>
                 <button
                   onClick={download}
                   className="px-3 py-1 text-xs bg-primary-600 text-white rounded hover:bg-primary-700"
                 >
-                  Download
+                  {t.download}
                 </button>
               </div>
             </div>

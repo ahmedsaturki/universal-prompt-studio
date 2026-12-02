@@ -571,6 +571,13 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - `Cache-Control: no-store` on `/v1/answers`, `/v1/export/harness` and both library routes; saved prompts are never cached by a shared proxy.
 - Verified in the browser: **Download** produced a real `CLAUDE.md` file, and the newly saved prompt appeared first in the library section with its goal as the title.
 
+## Phase 22: Stable screens, clean data, Arabic copy ✅ (2026-12-02)
+
+- `WorkspaceScreen` is no longer declared inside `App`: it lives in `packages/web-app/src/screens/WorkspaceScreen.tsx` with explicit props (result, sets, diff, language, navigation callbacks). A component declared inside `App` gets a new identity on every parent render and remounts its subtree, which is why local state kept resetting; the diff had to be lifted to `App` state as `lastDiff`.
+- The panel copy is bilingual (`en`/`ar`) and the workspace section sets `dir` from the language.
+- `PROMPT_STUDIO_DATA_PATH` isolates automated test runs from real data (they shared `./data/prompt-studio.json`).
+- The local prompt store was backed up to `data/prompt-studio.backup-20261202.json`; 520 fixture prompts left over from test runs (`test`, `Write a test prompt`, `Saved prompt … for the library test`, …) were pruned, leaving only real compiled prompts.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
@@ -705,5 +712,5 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
-*Last Updated: 2026-12-01 — Phase 20 (web UI wired to lint, harness export and the answers loop).*
+*Last Updated: 2026-12-02 — Phase 22 (stable screens, isolated data, Arabic panel copy).*
 *Version: 0.3.0*
