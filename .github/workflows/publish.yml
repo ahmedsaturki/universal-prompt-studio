@@ -3,6 +3,8 @@ name: Publish
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*' # Triggers on version tags like v0.1.9
 
@@ -40,5 +42,17 @@ jobs:
               continue
             fi
             echo "=== Publishing $pkg ==="
-            (cd "$dir" && npm publish --access public)
+            set +e
+            (cd "$dir" && npm publish --access public) > "/tmp/${pkg}.log" 2>&1
+            status=$?
+            cat "/tmp/${pkg}.log"
+            set -e
+            if [ $status -ne 0 ]; then
+              if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E403.*publish|you do not have permission to publish" "/tmp/${pkg}.log"; then
+                echo "::warning:: $pkg already published (or version exists); continuing"
+              else
+                echo "::error:: npm publish failed for $pkg"
+                exit 1
+              fi
+            fi
           done
