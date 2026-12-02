@@ -94,6 +94,46 @@ describe("New endpoints: compile/targets, explain, audit", () => {
     assert.equal(res.status, 400);
   });
 
+  it("POST /v1/explain rejects ir without intent", async () => {
+    const res = await fetch(`${testApp.base}/v1/explain`, {
+      method: "POST",
+      headers: auth(),
+      body: JSON.stringify({ ir: { target: { id: "chat_completion" }, outputLanguage: "en" } }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it("POST /v1/explain rejects ir without target.id", async () => {
+    const res = await fetch(`${testApp.base}/v1/explain`, {
+      method: "POST",
+      headers: auth(),
+      body: JSON.stringify({
+        ir: { intent: {}, target: {}, outputLanguage: "en" },
+      }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it("POST /v1/explain rejects ir without outputLanguage", async () => {
+    const res = await fetch(`${testApp.base}/v1/explain`, {
+      method: "POST",
+      headers: auth(),
+      body: JSON.stringify({
+        ir: { intent: {}, target: { id: "chat_completion" } },
+      }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it("POST /v1/explain rejects non-object ir", async () => {
+    const res = await fetch(`${testApp.base}/v1/explain`, {
+      method: "POST",
+      headers: auth(),
+      body: JSON.stringify({ ir: "not-an-object" }),
+    });
+    assert.equal(res.status, 400);
+  });
+
   it("GET /v1/audit returns recorded entries", async () => {
     const res = await fetch(`${testApp.base}/v1/audit?limit=5`, {
       headers: { Authorization: `Bearer ${apiKey}` },

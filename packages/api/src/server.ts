@@ -4061,14 +4061,43 @@ app.post(
   async (req: Request, res: Response) => {
     try {
       const body: any = req.body || {};
-      if (!body.ir || typeof body.ir !== "object") {
+      if (!body.ir || typeof body.ir !== "object" || Array.isArray(body.ir)) {
         sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
           field: "ir",
           message: "ir is required and must be an object",
         });
         return;
       }
-      const explanation = explainPrompt(body.ir);
+      const ir = body.ir;
+      if (!ir.intent || typeof ir.intent !== "object" || Array.isArray(ir.intent)) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir.intent",
+          message: "ir.intent is required and must be an object",
+        });
+        return;
+      }
+      if (!ir.target || typeof ir.target !== "object" || Array.isArray(ir.target)) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir.target",
+          message: "ir.target is required and must be an object",
+        });
+        return;
+      }
+      if (typeof ir.target.id !== "string" || !ir.target.id.trim()) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir.target.id",
+          message: "ir.target.id is required and must be a non-empty string",
+        });
+        return;
+      }
+      if (typeof ir.outputLanguage !== "string" || !ir.outputLanguage.trim()) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir.outputLanguage",
+          message: "ir.outputLanguage is required and must be a non-empty string",
+        });
+        return;
+      }
+      const explanation = explainPrompt(ir);
       addRateLimitHeaders(res);
       res.json({ explanation, requestId: (req as any).id });
     } catch (error) {
