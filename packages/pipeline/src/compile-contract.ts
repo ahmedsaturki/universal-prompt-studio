@@ -70,8 +70,6 @@ export interface CompilePromptResult {
   durationMs: number;
   /** Reproducibility hash: sha256 of input + compiler version. */
   hash?: string;
-  /** Template variables ({{name}}) found in the input. */
-  variables?: string[];
   /** Conservative token estimate for the rendered prompt. */
   tokenEstimate?: number;
   /** Rough cost estimate (USD) at a default per-token rate. */
@@ -343,13 +341,6 @@ export async function compilePrompt(
     .update(trimmed + "\u00000.1.8")
     .digest("hex")
     .slice(0, 16);
-  const variables = Array.from(
-    new Set(
-      Array.from(trimmed.matchAll(/\{\{\s*([a-zA-Z_][\w]*)\s*\}\}/g)).map(
-        (m) => m[1],
-      ),
-    ),
-  );
   const tokenEstimate = estimateTokens(rendered).estimatedTokens;
   const costEstimate = {
     tokens: tokenEstimate,
@@ -365,7 +356,6 @@ export async function compilePrompt(
     inputLanguage,
     traceId: context.traceId,
     hash,
-    variables,
     tokenEstimate,
     costEstimate,
     durationMs: Date.now() - startedAt,
@@ -600,6 +590,6 @@ export function explainPrompt(ir: PromptIR): string {
     for (const c of criteria) lines.push(`  - ${c}`);
   }
   lines.push(`Target: ${ir.target?.id ?? "chat_completion"}`);
-  lines.push(`Output language: ${ir.outputLanguage}`);
+  lines.push(`Output language: ${ir.outputLanguage ?? "(unspecified)"}`);
   return lines.join("\n");
 }
