@@ -280,7 +280,14 @@ export async function compilePrompt(
 ): Promise<CompilePromptResult> {
   const key = compileCacheKey(input, options);
   const cached = COMPILE_CACHE.get(key);
-  if (cached) return cached;
+  if (cached) {
+    // Never leak a stale traceId/durationMs from the original call.
+    return {
+      ...cached,
+      traceId: generateTraceId(),
+      durationMs: 0,
+    };
+  }
 
   const startedAt = Date.now();
   const trimmed = input.trim();
