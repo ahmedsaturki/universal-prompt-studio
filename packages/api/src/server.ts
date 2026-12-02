@@ -254,6 +254,20 @@ app.get("/health", (req: Request, res: Response) => {
   });
 });
 
+/**
+ * GET /v1/badge - Return an SVG health badge for a score (0-100).
+ * Query: score (number), label (optional).
+ */
+app.get("/v1/badge", (req: Request, res: Response) => {
+  const score = Math.max(0, Math.min(100, Number(req.query.score) || 0));
+  const label = String(req.query.label || "prompt score");
+  const color = score >= 80 ? "#22c55e" : score >= 60 ? "#eab308" : "#ef4444";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="20" role="img" aria-label="${label}: ${score}"><rect width="120" height="20" rx="3" fill="#555"/><rect x="70" width="50" height="20" rx="3" fill="${color}"/><text x="6" y="14" fill="#fff" font-family="Verdana" font-size="11">${label}</text><text x="95" y="14" fill="#fff" font-family="Verdana" font-size="11" text-anchor="middle">${score}</text></svg>`;
+  res.setHeader("Content-Type", "image/svg+xml");
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.send(svg);
+});
+
 // ============================================================================
 // API Key Management Endpoints
 // ============================================================================

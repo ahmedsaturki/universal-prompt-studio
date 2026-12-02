@@ -277,6 +277,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [reload, setReload] = React.useState(0);
   const [compareAnchor, setCompareAnchor] = React.useState<string | null>(null);
   const [compareResult, setCompareResult] = React.useState<any>(null);
+  const [query, setQuery] = React.useState("");
 
   React.useEffect(() => {
     let cancelled = false;
@@ -341,8 +342,26 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
         )}
 
         {state === "ready" && items.length > 0 && (
-          <ul className="space-y-2">
-            {items.map((item) => (
+          <>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={language === "ar" ? "بحث في المكتبة..." : "Search library..."}
+              className="w-full mb-2 p-2 border rounded text-sm bg-card"
+              aria-label={language === "ar" ? "بحث" : "Search"}
+            />
+            <ul className="space-y-2">
+            {items
+              .filter((item) => {
+                const q = query.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  (item.name || "").toLowerCase().includes(q) ||
+                  (item.description || "").toLowerCase().includes(q)
+                );
+              })
+              .map((item) => (
               <li
                 key={item.id}
                 className="flex items-start justify-between gap-3 bg-subtle p-3 rounded border border-border"
@@ -440,6 +459,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
 

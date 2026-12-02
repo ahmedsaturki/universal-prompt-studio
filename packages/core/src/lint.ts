@@ -192,6 +192,8 @@ export interface PromptLintResult {
 export interface LintOptions {
   /** Override the economy word limit */
   maxWords?: number;
+  /** Optional token budget; estimated tokens must not exceed it */
+  maxTokens?: number;
 }
 
 // ============================================================================
@@ -236,7 +238,9 @@ export function lintPrompt(
 ): PromptLintResult {
   const text = textOf(content);
   const maxWords = options.maxWords ?? LINT_ECONOMY_MAX_WORDS;
+  const maxTokens = options.maxTokens;
   const wordCount = countWords(text);
+  const estTokens = Math.ceil(text.length / 4);
 
   const dimensions: LintDimensionResult[] = [];
   const issues: Issue[] = [];
@@ -285,6 +289,29 @@ export function lintPrompt(
       fix: `Trim the prompt to ${maxWords} words or fewer.`,
       autoFixable: true,
     });
+  }
+
+  // Optional token budget (opt-in, deterministic estimate: ~4 chars/token).
+  if (maxTokens !== undefined) {
+    const tokenPassed = estTokens <= maxTokens;
+    dimensions.push({
+      id: "token_budget",
+      label: "Token budget",
+      weight: 3,
+      passed: tokenPassed,
+      evidence: `~${estTokens} tokens`,
+      fix: `Trim the prompt to ~${maxTokens} tokens or fewer.`,
+    });
+    if (!tokenPassed) {
+      issues.push({
+        dimension: "token_budget",
+        severity: "warning",
+        description: `Prompt is ~${estTokens} tokens (budget ${maxTokens})`,
+        location: "prompt",
+        fix: `Trim the prompt to ~${maxTokens} tokens or fewer.`,
+        autoFixable: true,
+      });
+    }
   }
 
   const deterministic = runDeterministicChecks(text) as DeterministicCheckResult[];

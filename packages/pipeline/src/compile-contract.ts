@@ -258,10 +258,25 @@ function makeContext(
 /**
  * Compile plain language into a prompt. Deterministic and model-free.
  */
+// Module-level cache for deterministic compile results (keyed by input + options).
+const COMPILE_CACHE = new Map<string, CompilePromptResult>();
+
+export function clearCompileCache(): void {
+  COMPILE_CACHE.clear();
+}
+
+function compileCacheKey(input: string, options: CompilePromptOptions): string {
+  return input + "\u0000" + JSON.stringify(options ?? {});
+}
+
 export async function compilePrompt(
   input: string,
   options: CompilePromptOptions = {},
 ): Promise<CompilePromptResult> {
+  const key = compileCacheKey(input, options);
+  const cached = COMPILE_CACHE.get(key);
+  if (cached) return cached;
+
   const startedAt = Date.now();
   const trimmed = input.trim();
 
@@ -307,7 +322,7 @@ export async function compilePrompt(
   );
   const lint = lintPrompt(rendered, { maxWords: options.maxWords });
 
-  return {
+  const result: CompilePromptResult = {
     ir: compiled.ir,
     rendered,
     target,
@@ -321,6 +336,8 @@ export async function compilePrompt(
       { stage: "compile", success: true, durationMs: compileMs },
     ],
   };
+  COMPILE_CACHE.set(key, result);
+  return result;
 }
 
 /**
