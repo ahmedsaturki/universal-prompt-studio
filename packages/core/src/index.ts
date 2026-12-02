@@ -90,6 +90,16 @@ export {
   lintPrompt,
 } from "./lint.js";
 
+// Lineage tracking
+export {
+  appendLineage,
+  getLineage,
+  lineageDepth,
+  rootParent,
+  hasTransform,
+} from "./lineage.js";
+export type { LineageOptions } from "./lineage.js";
+
 // External prompt importers (LangChain / LlamaIndex)
 export {
   parseExternalPrompt,

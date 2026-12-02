@@ -50,6 +50,9 @@ export interface PromptIR {
 
   /** Provenance links for the rendered output */
   provenance?: ProvenanceLink[];
+
+  /** Lineage chain of derived prompts */
+  lineage?: LineageEntry[];
 }
 
 export interface Intent {
@@ -200,6 +203,24 @@ export interface ProvenanceLink {
 
   /** Explanation of why this content exists */
   explanation: string;
+}
+
+// ============================================================================
+// Lineage Tracking
+// ============================================================================
+
+export interface LineageEntry {
+  /** ID of the parent IR/prompt this was derived from */
+  parentId: string;
+
+  /** Human-readable description of the transform (e.g. "compile", "fork", "refine") */
+  transform: string;
+
+  /** ISO timestamp of the transform */
+  timestamp: string;
+
+  /** Version number of the resulting prompt */
+  version?: number;
 }
 
 // ============================================================================

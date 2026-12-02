@@ -337,6 +337,14 @@ export const compileStage = {
       rendered,
       provenance,
       updatedAt,
+      lineage: [
+        ...(Array.isArray(ir.lineage) ? ir.lineage : []),
+        {
+          parentId: ir.sourceHash || ir.id,
+          transform: "compile",
+          timestamp: updatedAt,
+        },
+      ],
       tags: {
         ...ir.tags,
         compiled_target: target.id,
