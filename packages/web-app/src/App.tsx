@@ -536,6 +536,9 @@ const App: React.FC = () => {
               { id: "nav-testbench", label: "Go to Test Bench", run: () => setCurrentScreen("test-bench") },
               { id: "toggle-theme", label: "Toggle theme", run: () => toggleTheme() },
               { id: "toggle-lang", label: "Toggle language", run: () => setLanguage((l) => (l === "ar" ? "en" : "ar")) },
+              { id: "open-export", label: "Open export dialog", run: () => setShowExportDialog(true) },
+              { id: "go-capture", label: "New prompt (Capture)", run: () => setCurrentScreen("capture") },
+              { id: "show-shortcuts", label: "Show keyboard shortcuts", run: () => alert("Shortcuts:\n• Cmd/Ctrl+K — Command palette\n• Cmd/Ctrl+S — Save\n• Cmd/Ctrl+E — Export\n• Cmd/Ctrl+Shift+D — Decompose\n• Cmd/Ctrl+Shift+R — Refine") },
             ] as CommandItem[],
           }),
           React.createElement(ExportDialog, {
