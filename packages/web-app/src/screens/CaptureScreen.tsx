@@ -547,7 +547,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
               React.createElement(
                 "h2",
                 { className: "text-xl font-semibold text-text" },
-                "Create a Prompt",
+                language === "ar" ? "إنشاء prompt" : "Create a Prompt",
               ),
               React.createElement(
                 Button,
@@ -557,7 +557,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                   size: "sm",
                   className: "text-sm",
                 },
-                "View Library",
+                language === "ar" ? "عرض المكتبة" : "View Library",
               ),
             ),
           // SSE Progress overlay
@@ -661,7 +661,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                   className:
                     "px-3 py-2 text-sm bg-subtle hover:bg-muted rounded border border-border cursor-pointer",
                 },
-                "Upload file",
+                language === "ar" ? "رفع ملف" : "Upload file",
               ),
               React.createElement(
                 "select",

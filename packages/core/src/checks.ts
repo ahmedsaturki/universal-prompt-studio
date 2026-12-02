@@ -241,18 +241,29 @@ export function runDeterministicChecks(
         : undefined,
   });
 
-  // Check 2: Malformed XML (if content appears to be XML)
-  const hasXmlContent = contentStr.includes("<") && contentStr.includes(">");
+  // Check 2: Malformed XML (if content appears to be XML-ish)
+  // Broadened: trigger on any tag-like '<letter' sequence, not only when both
+  // '<' and '>' occur, so an unclosed tag is still caught.
+  const hasXmlContent = /<[a-zA-Z]/.test(contentStr);
   if (hasXmlContent) {
-    const matches = contentStr.match(XML_TAG_PATTERN);
-    const openTags = matches?.filter((m) => !m.startsWith("</")) ?? [];
-    const closeTags = matches?.filter((m) => m.startsWith("</")) ?? [];
+    const matches = contentStr.match(XML_TAG_PATTERN) ?? [];
+    const openTags = matches.filter((m) => !m.startsWith("</"));
+    const closeTags = matches.filter((m) => m.startsWith("</"));
 
-    // Simple check: same number of open and close tags
-    const valid = openTags.length === closeTags.length && openTags.length > 0;
+    // An unclosed tag is a '<' that never reaches a matching '>'.
+    const unclosed = /<[a-zA-Z][^>]*$/.test(contentStr);
+
+    // Simple check: same number of open and close tags, and no unclosed tag
+    const valid =
+      !unclosed &&
+      openTags.length === closeTags.length &&
+      openTags.length > 0 &&
+      matches.length > 0;
     const details = valid
       ? undefined
-      : `Unbalanced XML tags. Open: ${openTags.length}, Close: ${closeTags.length}`;
+      : unclosed
+        ? "Unclosed XML tag."
+        : `Unbalanced XML tags. Open: ${openTags.length}, Close: ${closeTags.length}`;
     results.push({
       checkId: "malformed_xml",
       passed: valid,

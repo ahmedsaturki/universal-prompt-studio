@@ -89,6 +89,8 @@ test_results.txt
 tsc_output.txt
 data/
 *.json
+!artifacts/lint-calibration-template.json
+!artifacts/lint-calibration-filled.json
 *.py
 !packages/web-app/tests/*.py
 *.mjs
