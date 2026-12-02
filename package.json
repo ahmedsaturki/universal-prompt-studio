@@ -42,6 +42,9 @@
     "typescript": "5.4",
     "zod": "^4.6.7"
   },
+  "overrides": {
+    "@babel/helper-globals": "7.29.7"
+  },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
