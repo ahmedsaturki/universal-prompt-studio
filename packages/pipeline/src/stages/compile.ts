@@ -26,7 +26,7 @@ import type {
 } from "@prompt-studio/core";
 import type { PipelineContext } from "../types.js";
 import { STAGES, createCacheKey } from "../types.js";
-import { MVP_TARGETS } from "@prompt-studio/core";
+import { MVP_TARGETS, getTarget } from "@prompt-studio/core";
 
 /**
  * Render a template by substituting {variable} placeholders with the provided
@@ -318,7 +318,9 @@ export const compileStage = {
     const ir = input.ir;
 
     // Resolve the target definition. Prefer the IR target, fall back to chat.
-    const target = MVP_TARGETS[ir.target?.id] || MVP_TARGETS.chat_completion;
+    // Consult the target plugin registry so custom targets resolve.
+    const target =
+      getTarget(ir.target?.id ?? "") || MVP_TARGETS.chat_completion;
 
     // Render the target-specific prompt using ALL IR fields, recording a real
     // span per section so provenance can answer "why is this line here?".

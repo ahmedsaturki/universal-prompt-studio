@@ -42,7 +42,17 @@ export {
 export { validatePromptIR, createPromptIR } from "./validation.js";
 
 // Target definitions helper functions
-export { getAllTargets, getTarget, listTargetIds } from "./targets/index.js";
+export {
+  getAllTargets,
+  getTarget,
+  listTargetIds,
+  registerTarget,
+  unregisterTarget,
+  isCustomTarget,
+  clearCustomTargets,
+  isValidTarget,
+} from "./targets/index.js";
+export type { RegisterTargetResult } from "./targets/index.js";
 
 // Rubric definition
 export {
