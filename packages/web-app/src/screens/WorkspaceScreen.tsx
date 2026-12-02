@@ -14,6 +14,7 @@ import { VerdictBadge } from "../components/common/Badge";
 import { StudioPanel } from "../components/studio/StudioPanel";
 import { WhatIfPanel } from "../components/common/WhatIfPanel";
 import { useUndoRedo } from "../hooks/useUndoRedo";
+import { exportPromptPdf } from "../services/pdfExport";
 
 export interface WorkspaceResult {
   ir?: PromptIR;
@@ -303,6 +304,22 @@ export const WorkspaceScreen: React.FC<WorkspaceScreenProps> = ({
             "px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50",
         },
         "Export",
+      ),
+      React.createElement(
+        "button",
+        {
+          onClick: () =>
+            exportPromptPdf({
+              title: result.title,
+              prompt: result.prompt || result.ir?.rendered || "",
+              verdict: result.verdict,
+              readingLevel: (result.ir as any)?.lint?.readingLevel?.label ?? undefined,
+            }),
+          disabled: loading,
+          className:
+            "px-4 py-2 bg-subtle text-text border border-border rounded hover:bg-card disabled:opacity-50",
+        },
+        "Export PDF",
       ),
     ),
   );
