@@ -40,6 +40,12 @@ import {
 import { ImportExportDialog } from "./components/templates/ImportExportDialog";
 import { StudioPanel } from "./components/studio/StudioPanel";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen";
+import {
+  DecomposeScreen,
+  LibraryScreen,
+  RefineScreen,
+  TestBenchScreen,
+} from "./screens/secondary-screens";
 
 // Phase 9: Analytics
 import { useAnalytics, initAnalytics } from "./analytics";
@@ -1353,195 +1359,6 @@ const App: React.FC = () => {
     );
   };
 
-  const TestBenchScreen: React.FC<{
-    testBench: any;
-    onRunTests: () => void;
-    onDelete: () => void;
-    showRunButton: boolean;
-  }> = ({ testBench, onRunTests, onDelete, showRunButton }) => {
-    return React.createElement(
-      "div",
-      { className: "p-4" },
-      React.createElement(TestBenchDashboard, {
-        testBench,
-        onRunTests,
-        onDelete,
-        showRunButton,
-      }),
-    );
-  };
-
-  const RefineScreen: React.FC = () => {
-    if (!result?.ir) {
-      return React.createElement(
-        "div",
-        { className: "p-4" },
-        React.createElement(
-          "p",
-          { className: "text-muted" },
-          "Please compile a prompt first to refine it.",
-        ),
-      );
-    }
-    return React.createElement(
-      "div",
-      { className: "p-4" },
-      React.createElement(
-        "h2",
-        { className: "text-xl font-semibold text-text" },
-        "Refine Prompt",
-      ),
-      refineResult &&
-        React.createElement(
-          "div",
-          { className: "mb-4" },
-          React.createElement(
-            "h3",
-            { className: "text-lg font-medium mb-3" },
-            "Refined IR",
-          ),
-          React.createElement(
-            "pre",
-            {
-              className:
-                "bg-subtle p-3 rounded border border-border text-sm overflow-x-auto",
-            },
-            JSON.stringify(refineResult?.ir, null, 2),
-          ),
-        ),
-      refineResult &&
-        React.createElement(
-          "div",
-          { className: "mb-4" },
-          React.createElement(
-            "h3",
-            { className: "text-lg font-medium mb-3" },
-            "Stage Results",
-          ),
-          refineResult?.results &&
-            React.createElement(
-              "pre",
-              {
-                className:
-                  "bg-subtle p-3 rounded border border-border text-sm overflow-x-auto",
-              },
-              JSON.stringify(refineResult.results, null, 2),
-            ),
-        ),
-      !refineResult &&
-        React.createElement(
-          "p",
-          { className: "text-muted" },
-          "Enter feedback to refine the prompt",
-        ),
-      React.createElement("textarea", {
-        value: refineFeedback,
-        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
-          setRefineFeedback(e.target.value),
-        className: "w-full p-3 border rounded mb-4 resize-y",
-        placeholder: "Add feedback for refinement...",
-        disabled: loading,
-        rows: 3,
-      }),
-      !loading &&
-        React.createElement(
-          "button",
-          {
-            onClick: handleRefine,
-            disabled: !refineFeedback.trim() || loading,
-            className:
-              "px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed",
-          },
-          loading ? "Refining..." : "Refine Prompt",
-        ),
-    );
-  };
-
-  const DecomposeScreen: React.FC = () => {
-    return React.createElement(
-      "div",
-      { className: "p-4" },
-      React.createElement(
-        "h2",
-        { className: "text-xl font-semibold text-text" },
-        "Decompose Prompt",
-      ),
-      decomposeResult &&
-        React.createElement(
-          "div",
-          { className: "mb-4" },
-          React.createElement(
-            "h3",
-            { className: "text-lg font-medium mb-3 text-text" },
-            "Decomposition Steps",
-          ),
-          React.createElement(
-            "pre",
-            {
-              className:
-                "bg-card p-3 rounded border border-border text-xs overflow-x-auto",
-            },
-            JSON.stringify(decomposeResult?.steps, null, 2),
-          ),
-        ),
-      decomposeResult &&
-        React.createElement(
-          "div",
-          { className: "mb-4" },
-          React.createElement(
-            "h3",
-            { className: "text-lg font-medium mb-3 text-text" },
-            "Generated IR",
-          ),
-          React.createElement(
-            "pre",
-            {
-              className:
-                "bg-card p-3 rounded border border-border text-sm overflow-x-auto",
-            },
-            JSON.stringify(decomposeResult?.ir, null, 2),
-          ),
-        ),
-      !decomposeResult &&
-        React.createElement(
-          "p",
-          { className: "text-muted" },
-          "Enter prompt content to decompose",
-        ),
-      React.createElement("textarea", {
-        value: decomposeContent,
-        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
-          setDecomposeContent(e.target.value),
-        className: "w-full p-3 border rounded mb-4 resize-y",
-        placeholder: "Enter prompt content to decompose...",
-        disabled: loading,
-        rows: 5,
-      }),
-      !loading &&
-        React.createElement(
-          "button",
-          {
-            onClick: handleDecompose,
-            disabled: !decomposeContent.trim() || loading,
-            className:
-              "px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed",
-          },
-          loading ? "Decomposing..." : "Decompose Prompt",
-        ),
-    );
-  };
-
-  const LibraryScreen: React.FC = () => {
-    return React.createElement(
-      "div",
-      {
-        className: "min-h-screen bg-subtle p-4",
-        dir: language === "ar" ? "rtl" : "ltr",
-      },
-      React.createElement(TemplateLibrary),
-    );
-  };
-
   return React.createElement(AppProvider, {
     currentScreen,
     result,
@@ -1566,6 +1383,19 @@ const App: React.FC = () => {
         React.createElement(
           React.Fragment,
           null,
+          // Language toggle — the product is Arabic-first, so the Arabic UI
+          // path must be reachable without editing code.
+          React.createElement(
+            "button",
+            {
+              onClick: () => setLanguage(language === "ar" ? "en" : "ar"),
+              className:
+                "fixed top-3 left-1/2 -translate-x-1/2 z-50 px-3 py-1 text-xs rounded-full bg-primary-700/90 text-white shadow",
+              "aria-label": "Toggle interface language",
+              title: "Toggle interface language",
+            },
+            language === "ar" ? "English" : "العربية",
+          ),
           currentScreen === "capture" &&
             React.createElement(CaptureScreenWithSSE),
           currentScreen === "workspace" &&
@@ -1598,9 +1428,25 @@ const App: React.FC = () => {
               onDelete: handleDelete,
               showRunButton: true,
             }),
-          currentScreen === "refine" && React.createElement(RefineScreen),
-          currentScreen === "decompose" && React.createElement(DecomposeScreen),
-          currentScreen === "library" && React.createElement(LibraryScreen),
+          currentScreen === "refine" &&
+            React.createElement(RefineScreen, {
+              hasPrompt: Boolean(result?.ir),
+              refineResult,
+              refineFeedback,
+              onFeedbackChange: setRefineFeedback,
+              onRefine: handleRefine,
+              loading,
+            }),
+          currentScreen === "decompose" &&
+            React.createElement(DecomposeScreen, {
+              decomposeResult,
+              decomposeContent,
+              onContentChange: setDecomposeContent,
+              onDecompose: handleDecompose,
+              loading,
+            }),
+          currentScreen === "library" &&
+            React.createElement(LibraryScreen, { language }),
           React.createElement(ExportDialog, {
             isOpen: showExportDialog,
             onClose: () => setShowExportDialog(false),

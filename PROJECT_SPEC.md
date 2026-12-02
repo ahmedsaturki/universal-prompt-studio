@@ -578,6 +578,12 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - `PROMPT_STUDIO_DATA_PATH` isolates automated test runs from real data (they shared `./data/prompt-studio.json`).
 - The local prompt store was backed up to `data/prompt-studio.backup-20261202.json`; 520 fixture prompts left over from test runs (`test`, `Write a test prompt`, `Saved prompt … for the library test`, …) were pruned, leaving only real compiled prompts.
 
+## Phase 23: All screens hoisted, Arabic reachable ✅ (2026-12-02)
+
+- `RefineScreen`, `DecomposeScreen`, `TestBenchScreen` and `LibraryScreen` moved to `packages/web-app/src/screens/secondary-screens.tsx` with explicit props; `CaptureScreenWithSSE` is the only screen still declared inside `App`.
+- A language toggle in the app shell switches `language` between `en` and `ar`; the workspace panel renders Arabic copy and `dir="rtl"`.
+- Browser check: toggled to Arabic, compiled, and the panel showed «الفحص البنيوي», «أسئلة مفتوحة», «صدّر لـharness» inside a `dir="rtl"` section; Refine and Decompose still render after the move.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
@@ -712,5 +718,5 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
-*Last Updated: 2026-12-02 — Phase 22 (stable screens, isolated data, Arabic panel copy).*
+*Last Updated: 2026-12-02 — Phase 23 (all screens hoisted, Arabic switch reachable).*
 *Version: 0.3.0*
