@@ -266,7 +266,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
       React.createElement(
         "h1",
         { className: "text-2xl font-bold" },
-        "Prompt Studio",
+        language === "ar" ? "استوديو الـPrompts" : "Prompt Studio",
       ),
       // Skip link for accessibility
       React.createElement(
@@ -276,7 +276,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
           className:
             "sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-primary-600 focus:text-white",
         },
-        "Skip to main content",
+        language === "ar" ? "تخطّ إلى المحتوى الرئيسي" : "Skip to main content",
       ),
       React.createElement(
         "div",
@@ -452,7 +452,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
               d: "M12 4v16m8-8H4",
             }),
           ),
-          "New Prompt",
+                      language === "ar" ? "Prompt جديد" : "New Prompt",
         ),
         React.createElement(
           "button",
@@ -620,7 +620,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                 htmlFor: "prompt-input",
                 className: "block text-sm font-medium text-text mb-1",
               },
-              "Your prompt",
+              language === "ar" ? "الـprompt الخاص بك" : "Your prompt",
             ),
             React.createElement("textarea", {
               id: "prompt-input",
@@ -673,7 +673,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                   className:
                     "px-3 py-2 text-sm rounded border border-border bg-subtle text-text",
                 },
-                React.createElement("option", { value: "quick" }, "Quick"),
+                React.createElement("option", { value: "quick" }, language === "ar" ? "سريع" : "Quick"),
                 React.createElement(
                   "option",
                   { value: "guided" },
@@ -688,7 +688,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                   className:
                     "px-4 py-2 text-sm bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50",
                 },
-                sseLoading ? "Compiling…" : "Compile",
+                sseLoading ? (language === "ar" ? "جارٍ التجميع…" : "Compiling…") : (language === "ar" ? "تجميع" : "Compile"),
               ),
             ),
             sseError &&
@@ -712,7 +712,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
             React.createElement(
               "h3",
               { className: "text-lg font-semibold text-text" },
-              "Library Prompts",
+              language === "ar" ? "Prompts المكتبة" : "Library Prompts",
             ),
             libraryLoading &&
               React.createElement(
@@ -738,7 +738,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
               React.createElement(
                 "p",
                 { className: "mb-2" },
-                "No prompts available",
+                language === "ar" ? "لا توجد prompts" : "No prompts available",
               ),
               React.createElement(
                 Button,
@@ -746,7 +746,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                   onClick: () => onNavigate("library"),
                   className: "mt-2",
                 },
-                "View Full Library",
+                language === "ar" ? "عرض المكتبة كاملة" : "View Full Library",
               ),
             ),
           libraryItems.length > 0 &&
@@ -817,7 +817,7 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                   variant: "ghost",
                   size: "sm",
                 },
-                "View More Prompts",
+                language === "ar" ? "عرض المزيد" : "View More Prompts",
               ),
             ),
         ),

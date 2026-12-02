@@ -482,6 +482,7 @@ const App: React.FC = () => {
             }),
           currentScreen === "refine" &&
             React.createElement(RefineScreen, {
+              language,
               hasPrompt: Boolean(result?.ir),
               refineResult,
               refineFeedback,
@@ -491,6 +492,7 @@ const App: React.FC = () => {
             }),
           currentScreen === "decompose" &&
             React.createElement(DecomposeScreen, {
+              language,
               decomposeResult,
               decomposeContent,
               onContentChange: setDecomposeContent,

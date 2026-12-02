@@ -44,6 +44,7 @@ export const TestBenchScreen: React.FC<{
   );
 
 export interface RefineScreenProps {
+  language: "en" | "ar";
   hasPrompt: boolean;
   refineResult: any;
   refineFeedback: string;
@@ -53,6 +54,7 @@ export interface RefineScreenProps {
 }
 
 export const RefineScreen: React.FC<RefineScreenProps> = ({
+  language,
   hasPrompt,
   refineResult,
   refineFeedback,
@@ -67,7 +69,7 @@ export const RefineScreen: React.FC<RefineScreenProps> = ({
       React.createElement(
         "p",
         { className: "text-muted" },
-        "Please compile a prompt first to refine it.",
+        language === "ar" ? "جمّع prompt أولاً لتحسينه." : "Please compile a prompt first to refine it.",
       ),
     );
   }
@@ -78,7 +80,7 @@ export const RefineScreen: React.FC<RefineScreenProps> = ({
     React.createElement(
       "h2",
       { className: "text-xl font-semibold text-text" },
-      "Refine Prompt",
+      language === "ar" ? "تحسين Prompt" : "Refine Prompt",
     ),
     refineResult &&
       React.createElement(
@@ -87,7 +89,7 @@ export const RefineScreen: React.FC<RefineScreenProps> = ({
         React.createElement(
           "h3",
           { className: "text-lg font-medium mb-3" },
-          "Refined IR",
+          language === "ar" ? "IR محسّن" : "Refined IR",
         ),
         React.createElement(
           "pre",
@@ -105,7 +107,7 @@ export const RefineScreen: React.FC<RefineScreenProps> = ({
         React.createElement(
           "h3",
           { className: "text-lg font-medium mb-3" },
-          "Stage Results",
+          language === "ar" ? "نتائج المراحل" : "Stage Results",
         ),
         refineResult?.results &&
           React.createElement(
@@ -121,14 +123,14 @@ export const RefineScreen: React.FC<RefineScreenProps> = ({
       React.createElement(
         "p",
         { className: "text-muted" },
-        "Enter feedback to refine the prompt",
+        language === "ar" ? "أدخل ملاحظات لتحسين الـprompt" : "Enter feedback to refine the prompt",
       ),
     React.createElement("textarea", {
       value: refineFeedback,
       onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
         onFeedbackChange(e.target.value),
       className: "w-full p-3 border rounded mb-4 resize-y",
-      placeholder: "Add feedback for refinement...",
+      placeholder: language === "ar" ? "أضف ملاحظات للتحسين..." : "Add feedback for refinement...",
       disabled: loading,
       rows: 3,
     }),
@@ -141,12 +143,13 @@ export const RefineScreen: React.FC<RefineScreenProps> = ({
           className:
             "px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed",
         },
-        loading ? "Refining..." : "Refine Prompt",
+        loading ? (language === "ar" ? "جارٍ التحسين..." : "Refining...") : (language === "ar" ? "تحسين Prompt" : "Refine Prompt"),
       ),
   );
 };
 
 export interface DecomposeScreenProps {
+  language: "en" | "ar";
   decomposeResult: any;
   decomposeContent: string;
   onContentChange: (value: string) => void;
@@ -155,6 +158,7 @@ export interface DecomposeScreenProps {
 }
 
 export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
+  language,
   decomposeResult,
   decomposeContent,
   onContentChange,
@@ -167,7 +171,7 @@ export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
     React.createElement(
       "h2",
       { className: "text-xl font-semibold text-text" },
-      "Decompose Prompt",
+      language === "ar" ? "تفكيك Prompt" : "Decompose Prompt",
     ),
     decomposeResult &&
       React.createElement(
@@ -176,7 +180,7 @@ export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
         React.createElement(
           "h3",
           { className: "text-lg font-medium mb-3 text-text" },
-          "Decomposition Steps",
+          language === "ar" ? "خطوات التفكيك" : "Decomposition Steps",
         ),
         React.createElement(
           "pre",
@@ -194,7 +198,7 @@ export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
         React.createElement(
           "h3",
           { className: "text-lg font-medium mb-3 text-text" },
-          "Generated IR",
+          language === "ar" ? "IR مُولَّد" : "Generated IR",
         ),
         React.createElement(
           "pre",
@@ -209,14 +213,14 @@ export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
       React.createElement(
         "p",
         { className: "text-muted" },
-        "Enter prompt content to decompose",
+        language === "ar" ? "أدخل محتوى الـprompt للتفكيك" : "Enter prompt content to decompose",
       ),
     React.createElement("textarea", {
       value: decomposeContent,
       onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
         onContentChange(e.target.value),
       className: "w-full p-3 border rounded mb-4 resize-y",
-      placeholder: "Enter prompt content to decompose...",
+      placeholder: language === "ar" ? "أدخل محتوى الـprompt للتفكيك..." : "Enter prompt content to decompose...",
       disabled: loading,
       rows: 5,
     }),
@@ -229,7 +233,7 @@ export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
           className:
             "px-4 py-2 bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed",
         },
-        loading ? "Decomposing..." : "Decompose Prompt",
+        loading ? (language === "ar" ? "جارٍ التفكيك..." : "Decomposing...") : (language === "ar" ? "تفكيك Prompt" : "Decompose Prompt"),
       ),
   );
 
