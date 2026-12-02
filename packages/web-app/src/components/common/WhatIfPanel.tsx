@@ -6,28 +6,51 @@ interface Props {
 }
 
 export const WhatIfPanel: React.FC<Props> = ({ rendered }) => {
+  const words = React.useMemo(() => rendered.trim().split(/\s+/).filter(Boolean), [rendered]);
+  const [trimWords, setTrimWords] = React.useState(words.length);
   const [maxWords, setMaxWords] = React.useState(300);
   const [maxTokens, setMaxTokens] = React.useState(0);
   const useTokens = maxTokens > 0;
 
+  // Tweak actual prompt content: keep only the first `trimWords` words.
+  const content = React.useMemo(
+    () => words.slice(0, trimWords).join(" "),
+    [words, trimWords],
+  );
+
   const result = React.useMemo(() => {
-    return lintPrompt(rendered, {
+    return lintPrompt(content, {
       maxWords,
       ...(useTokens ? { maxTokens } : {}),
     });
-  }, [rendered, maxWords, maxTokens, useTokens]);
+  }, [content, maxWords, maxTokens, useTokens]);
 
   return React.createElement(
     "div",
     { className: "mb-6 bg-card p-4 rounded-lg border border-border" },
     React.createElement("h3", { className: "text-lg font-medium text-text mb-3" }, "What-if: budget sliders"),
-    React.createElement(
-      "div",
-      { className: "space-y-3" },
-      React.createElement(
-        "label",
-        { className: "block text-sm text-text" },
-        `Max words: ${maxWords}`,
+          React.createElement(
+        "div",
+        { className: "space-y-3" },
+        React.createElement(
+          "label",
+          { className: "block text-sm text-text" },
+          `Content length: ${trimWords} words`,
+          React.createElement("input", {
+            type: "range",
+            min: 0,
+            max: words.length,
+            step: 1,
+            value: trimWords,
+            onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+              setTrimWords(Number(e.target.value)),
+            className: "w-full",
+          }),
+        ),
+        React.createElement(
+          "label",
+          { className: "block text-sm text-text" },
+          `Max words: ${maxWords}`,
         React.createElement("input", {
           type: "range",
           min: 50,
