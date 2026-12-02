@@ -767,5 +767,5 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
-*Last Updated: 2026-12-02 — Phase 25 (IR-backed library, API/CLI/MCP parity test, shell out of index.tsx, persona drift measured).*
+*Last Updated: 2026-12-02 — MCP server hardening (9 new tools), CommandPalette a11y, npm publish workflow (GitHub NPM_TOKEN).*
 *Version: 0.3.0*

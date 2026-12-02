@@ -44,7 +44,6 @@ import {
   registerTarget,
   unregisterTarget,
   isCustomTarget,
-  clearCustomTargets,
   sha256Hex,
   validatePromptIR,
   type HarnessFormat,

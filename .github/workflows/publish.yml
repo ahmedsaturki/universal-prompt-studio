@@ -40,7 +40,5 @@ jobs:
               continue
             fi
             echo "=== Publishing $pkg ==="
-            (cd "$dir" && npm publish --access public) || {
-              echo "Publish failed or already published for $pkg; continuing"
-            }
+            (cd "$dir" && npm publish --access public)
           done
