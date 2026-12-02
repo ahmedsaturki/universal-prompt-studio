@@ -87,6 +87,13 @@ export const DEFAULT_DETERMINISTIC_CHECKS: Record<string, DeterministicCheck> =
         "Detects requests to send secrets out, or to encode them for exfiltration",
       severity: "warning",
     },
+    pii_exposure: {
+      id: "pii_exposure",
+      name: "PII Exposure",
+      description:
+        "Detects personal data (emails, phone numbers, SSNs, credit cards) that should not be embedded in a prompt",
+      severity: "warning",
+    },
   };
 
 /**
@@ -164,6 +171,37 @@ export function runExfiltrationCheck(content: string): CheckResult {
 }
 
 /**
+ * PII patterns: emails, phone numbers, SSNs, credit-card-like numbers.
+ */
+const PII_PATTERNS: RegExp[] = [
+  /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
+  /\b\d{3}-\d{2}-\d{4}\b/, // SSN
+  /\b(?:\d[ -]*?){13,16}\b/, // credit card-ish
+  /\b\+?\d[\d\s().-]{8,}\d\b/, // phone-ish
+];
+
+/**
+ * Check: PII exposure in the prompt.
+ */
+export function runPiiCheck(content: string): CheckResult {
+  const hits: string[] = [];
+  for (const pattern of PII_PATTERNS) {
+    const match = pattern.exec(content);
+    if (match) hits.push(match[0].trim().slice(0, 40));
+  }
+  const details =
+    hits.length > 0
+      ? `Possible PII in prompt: ${hits.slice(0, 3).join("; ")}`
+      : undefined;
+  return {
+    checkId: "pii_exposure",
+    passed: hits.length === 0,
+    details,
+    message: details,
+  };
+}
+
+/**
  * Pattern to detect unfilled placeholders
  */
 const PLACEHOLDER_PATTERN = /\{\{[^}]+\}\}/g;
@@ -192,6 +230,7 @@ export const DET_CHECKS: DeterministicCheck[] = [
   DEFAULT_DETERMINISTIC_CHECKS.hard_constraints,
   DEFAULT_DETERMINISTIC_CHECKS.prompt_injection,
   DEFAULT_DETERMINISTIC_CHECKS.data_exfiltration,
+  DEFAULT_DETERMINISTIC_CHECKS.pii_exposure,
 ];
 
 /**
@@ -381,6 +420,9 @@ export function runDeterministicChecks(
 
   // Check 10: Data exfiltration intent
   results.push(runExfiltrationCheck(contentStr));
+
+  // Check 11: PII exposure
+  results.push(runPiiCheck(contentStr));
 
   return results;
 }
