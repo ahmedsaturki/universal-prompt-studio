@@ -185,6 +185,12 @@ export interface PromptLintResult {
   /** Word count of the inspected text */
   wordCount: number;
 
+  /**
+   * Optional reading-level estimate (Flesch-Kincaid grade level).
+   * Only computed for English text; undefined otherwise.
+   */
+  readingLevel?: { grade: number; label: string };
+
   /** One-line summary suitable for a UI or a tool response */
   summary: string;
 }
@@ -224,6 +230,34 @@ function countWords(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   return trimmed.split(/\s+/).filter(Boolean).length;
+}
+
+function countSyllables(word: string): number {
+  const w = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return 0;
+  if (w.length <= 3) return 1;
+  let count = (w.match(/[aeiouy]+/g) || []).length;
+  if (w.endsWith("e") && count > 1) count -= 1;
+  return Math.max(1, count);
+}
+
+function computeReadingLevel(text: string): { grade: number; label: string } | undefined {
+  const asciiRatio =
+    text.length === 0
+      ? 0
+      : (text.match(/[a-zA-Z]/g)?.length ?? 0) / text.length;
+  if (asciiRatio < 0.8) return undefined;
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 5) return undefined;
+  const sentences = Math.max(1, (text.match(/[.!?]+/g) || []).length);
+  const syllables = words.reduce((s, w) => s + countSyllables(w), 0);
+  const grade = 0.39 * (words.length / sentences) + 11.8 * (syllables / words.length) - 15.59;
+  const rounded = Math.round(grade * 10) / 10;
+  let label = "easy";
+  if (rounded >= 13) label = "college";
+  else if (rounded >= 9) label = "high-school";
+  else if (rounded >= 6) label = "middle-school";
+  return { grade: rounded, label };
 }
 
 /**
@@ -375,6 +409,7 @@ export function lintPrompt(
     deterministic,
     hasCriticalError,
     wordCount,
+    readingLevel: computeReadingLevel(text),
     summary,
   };
 }
