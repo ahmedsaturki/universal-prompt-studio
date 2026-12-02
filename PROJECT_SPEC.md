@@ -605,6 +605,23 @@ Verified: `npx tsc -b` 0; web `vite build` 0; API suite 592 tests (the one unkno
 
 Still open: lint calibration (#6) needs human judgments on real prompt pairs; the 44 divergent persona bodies (#9) need an author's merge.
 
+## Phase 26: Lint calibration, library CRUD, storage atomicity, CI honesty ✅ (2026-12-02)
+
+- **Lint pattern bugs fixed.** `context` rule now requires a label form (`context:`/`background:`) instead of the bare word, fixing the "no prior context" false positive. `failure_handling` broadened to match `failure handling`/`on error`/`when … (return|ask|say)` plus Arabic labels. Deterministic failures (injection, malformed XML, unfilled placeholders) now cap the score at `revise-1` instead of leaving the structural score untouched. Economy threshold lowered 900 → 300 words.
+- **Lint calibration.** `artifacts/lint-calibration-{template,filled}.json` (50 pairs, machine-vs-human agreement 66% → 96% after fixes). Four ablation pairs had a template bug (regex assumed a trailing newline) and were regenerated; the malformed-xml pair's B was made genuinely unbalanced; the Arabic output overlap ("أرجع" matching output_contract) was removed.
+- **Storage.** `save()` is now atomic (tmp file + fsync + rename); a crash mid-write leaves the previous file intact.
+- **Library CRUD.** `DELETE /v1/library/:id`, `PUT /v1/library/:id` (rename), `POST /v1/library/compare`, `GET /v1/library/export`. `diffPrompts` import made static.
+- **Web UI.** `dir`/`lang` effect for RTL; import-from-file in Capture (label-based, no fragile DOM traversal); library screen gained rename/compare/export/delete; import formatting cleaned up.
+- **CI honesty.** Dropped phantom lighthouse/coverage steps; node 22; added `lint-prompts.yml` workflow. Unknown `targetId` → 400.
+- **Removed.** Untracked `agentmail` feature (import, routes, known-routes, tests, dist).
+- **Tests.** 11 new library CRUD tests (auth, 404, validation, diff shape). tsc -b 0.
+
+## Phase 27: IR corpus and fuzz harness ✅ (2026-12-02)
+
+- **IR corpus.** `packages/pipeline/tests/fixtures/corpus.json` (41 inputs, EN + AR) with `corpus-golden.json` snapshot asserting rendered text, score, verdict, question count and input language byte-for-byte.
+- **Fuzz harness.** 200 random inputs (mixed scripts) must not throw or produce invalid scores; determinism checked on 25 fuzz inputs. 44 tests, all green.
+- **Question ids.** Stabilised as `gap_<slug>_<index>` to avoid collisions between gaps sharing a 20-char prefix.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
