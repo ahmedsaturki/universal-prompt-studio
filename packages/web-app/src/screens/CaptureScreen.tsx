@@ -664,6 +664,33 @@ export const CaptureScreenWithSSE: React.FC<CaptureScreenProps> = ({
                 language === "ar" ? "رفع ملف" : "Upload file",
               ),
               React.createElement(
+                "button",
+                {
+                  type: "button",
+                  className:
+                    "px-3 py-2 text-sm bg-subtle hover:bg-muted rounded border border-border",
+                  onClick: async () => {
+                    const url = window.prompt(
+                      language === "ar" ? "أدخل رابط الـprompt:" : "Enter prompt URL:",
+                    );
+                    if (!url) return;
+                    try {
+                      const res = await fetch(url);
+                      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                      const text = await res.text();
+                      setContent(text);
+                    } catch (e) {
+                      alert(
+                        language === "ar"
+                          ? "فشل جلب الـprompt"
+                          : "Failed to fetch prompt",
+                      );
+                    }
+                  },
+                },
+                language === "ar" ? "استيراد من رابط" : "Import from URL",
+              ),
+              React.createElement(
                 "select",
                 {
                   value: mode,

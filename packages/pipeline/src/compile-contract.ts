@@ -69,6 +69,8 @@ export interface CompilePromptResult {
   durationMs: number;
   /** Reproducibility hash: sha256 of input + compiler version. */
   hash?: string;
+  /** Template variables ({{name}}) found in the input. */
+  variables?: string[];
   /** Measured per-stage timings, not estimates. */
   results: RefineStageResult[];
 }
@@ -329,6 +331,13 @@ export async function compilePrompt(
     .update(trimmed + "\u00000.1.8")
     .digest("hex")
     .slice(0, 16);
+  const variables = Array.from(
+    new Set(
+      Array.from(trimmed.matchAll(/\{\{\s*([a-zA-Z_][\w]*)\s*\}\}/g)).map(
+        (m) => m[1],
+      ),
+    ),
+  );
   const result: CompilePromptResult = {
     ir: compiled.ir,
     rendered,
@@ -338,6 +347,7 @@ export async function compilePrompt(
     inputLanguage,
     traceId: context.traceId,
     hash,
+    variables,
     durationMs: Date.now() - startedAt,
     results: [
       { stage: "understand", success: true, durationMs: understandMs },
@@ -552,4 +562,24 @@ export function exportForHarness(
   format: HarnessFormat,
 ): HarnessArtifact {
   return emitHarnessArtifact(ir, format);
+}
+
+/** Plain-language explanation of a compiled prompt's structure (no model). */
+export function explainPrompt(ir: PromptIR): string {
+  const lines: string[] = [];
+  lines.push(`Goal: ${ir.intent?.goal ?? "(unspecified)"}`);
+  if (ir.intent?.audience) lines.push(`Audience: ${ir.intent.audience}`);
+  const constraints = ir.intent?.constraints ?? [];
+  if (constraints.length) {
+    lines.push("Constraints:");
+    for (const c of constraints) lines.push(`  - ${c}`);
+  }
+  const criteria = ir.intent?.successCriteria ?? [];
+  if (criteria.length) {
+    lines.push("Success criteria:");
+    for (const c of criteria) lines.push(`  - ${c}`);
+  }
+  lines.push(`Target: ${ir.target?.id ?? "chat_completion"}`);
+  lines.push(`Output language: ${ir.outputLanguage}`);
+  return lines.join("\n");
 }

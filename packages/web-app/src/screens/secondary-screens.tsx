@@ -278,6 +278,27 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   const [compareAnchor, setCompareAnchor] = React.useState<string | null>(null);
   const [compareResult, setCompareResult] = React.useState<any>(null);
   const [query, setQuery] = React.useState("");
+  const [tagFilter, setTagFilter] = React.useState("");
+  const [favorites, setFavorites] = React.useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("ps:favorites") || "[]"));
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem("ps:favorites", JSON.stringify(Array.from(next)));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   React.useEffect(() => {
     let cancelled = false;
@@ -351,16 +372,39 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
               className="w-full mb-2 p-2 border rounded text-sm bg-card"
               aria-label={language === "ar" ? "بحث" : "Search"}
             />
+            <select
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value)}
+              className="w-full mb-2 p-2 border rounded text-sm bg-card"
+              aria-label={language === "ar" ? "تصفية حسب الوسم" : "Filter by tag"}
+            >
+              <option value="">{language === "ar" ? "كل الأوسام" : "All tags"}</option>
+              {Array.from(
+                new Set(
+                  items.flatMap((it) =>
+                    Object.values((it.tags as Record<string, string> | undefined) || {}),
+                  ),
+                ),
+              )
+                .filter(Boolean)
+                .map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+            </select>
             <ul className="space-y-2">
             {items
               .filter((item) => {
                 const q = query.trim().toLowerCase();
-                if (!q) return true;
-                return (
-                  (item.name || "").toLowerCase().includes(q) ||
-                  (item.description || "").toLowerCase().includes(q)
-                );
+                if (q && !((item.name || "").toLowerCase().includes(q) || (item.description || "").toLowerCase().includes(q))) return false;
+                if (tagFilter) {
+                  const tags = (item.tags as Record<string, string> | undefined) || {};
+                  if (!Object.values(tags).some((v) => v === tagFilter)) return false;
+                }
+                return true;
               })
+              .sort((a, b) => (favorites.has(b.id) ? 1 : 0) - (favorites.has(a.id) ? 1 : 0))
               .map((item) => (
               <li
                 key={item.id}
@@ -376,6 +420,14 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({
                   )}
                 </div>
                 <div className="shrink-0 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => toggleFavorite(item.id)}
+                    className="px-2 py-1 text-xs bg-subtle hover:bg-muted rounded"
+                    title={language === "ar" ? "تفضيل" : "Favorite"}
+                    aria-pressed={favorites.has(item.id)}
+                  >
+                    {favorites.has(item.id) ? "★" : "☆"}
+                  </button>
                   <button
                     onClick={() => {
                       if (!item.ir) return;
