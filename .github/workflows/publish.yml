@@ -30,32 +30,26 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Verify NPM_TOKEN is present
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "${NPM_TOKEN}" ]; then
-            echo "::error::NPM_TOKEN is empty or not a repository secret"
-            exit 1
-          fi
-          echo "NPM_TOKEN is present (repository secret resolved)"
-
       - name: Verify npm auth
         env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm whoami
+        run: |
+          if [ -z "${NPM_TOKEN}" ]; then
+            echo "::error:: NPM_TOKEN is empty or not a repository secret"
+            exit 1
+          fi
+          npm whoami
 
       - name: Verify npm scope exists
         run: |
           set -euo pipefail
           code=$(curl -s -o /tmp/scope.json -w "%{http_code}" "https://registry.npmjs.org/-/org/prompt-studio")
-          echo "HTTP $code"
-          cat /tmp/scope.json | head -c 300; echo
           if [ "$code" = "404" ] || grep -q "ResourceNotFound" /tmp/scope.json; then
-            echo "::error:: npm scope @prompt-studio does not exist on npmjs.org. Create the organization at https://www.npmjs.com/org/create (name: prompt-studio), grant your account publish access, then re-run."
+            echo "::error:: npm scope @prompt-studio does not exist. Create it at https://www.npmjs.com/org/create (name: prompt-studio), grant your account publish access, then re-run."
             exit 1
           fi
-          echo "npm scope @prompt-studio exists"
+          echo "npm scope @prompt-studio exists (HTTP $code)"
 
       - name: Publish packages
         env:
@@ -64,44 +58,34 @@ jobs:
           set -euo pipefail
           for pkg in core pipeline storage shared cli mcp-server skill; do
             dir="packages/$pkg"
-            if [ ! -f "$dir/package.json" ]; then
-              echo "Skipping $pkg (no package.json)"
-              continue
-            fi
+            [ -f "$dir/package.json" ] || { echo "Skipping $pkg (no package.json)"; continue; }
             echo "=== Publishing $pkg ==="
             set +e
             (cd "$dir" && npm publish --access public) > "/tmp/${pkg}.log" 2>&1
             status=$?
             cat "/tmp/${pkg}.log"
             set -e
-            if [ $status -ne 0 ]; then
-              if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E409" "/tmp/${pkg}.log"; then
-                echo "::warning:: $pkg already published (or version exists); continuing"
-              elif grep -Eqi "E_STAGE_REQUIRED" "/tmp/${pkg}.log"; then
-                echo "::notice:: Direct publish not allowed for $pkg (stage-only token); staging instead"
-                set +e
-                (cd "$dir" && npm stage publish --access public) > "/tmp/${pkg}-stage.log" 2>&1
-                stage_status=$?
-                cat "/tmp/${pkg}-stage.log"
-                set -e
-                if [ $stage_status -ne 0 ]; then
-                  if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}-stage.log"; then
-                    echo "::error:: npm scope @prompt-studio does not exist on npmjs.org. Create the organization at https://www.npmjs.com/org/create (name: prompt-studio) and grant your account publish access, then re-run."
-                    exit 1
-                  fi
-                  err_tail=$(tail -n 20 "/tmp/${pkg}-stage.log" | tr '\n' ' ' | cut -c1-900)
-                  echo "::error:: npm stage publish failed for $pkg: ${err_tail}"
-                  exit 1
-                fi
-                echo "::warning:: $pkg staged successfully; a maintainer must approve it on npmjs.com before it goes live"
-              else
-                if grep -Eqi "Scope not found|scope.*does not exist" "/tmp/${pkg}.log"; then
-                  echo "::error:: npm scope @prompt-studio does not exist on npmjs.org. Create the organization at https://www.npmjs.com/org/create (name: prompt-studio) and grant your account publish access, then re-run."
-                  exit 1
-                fi
-                err_tail=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
-                echo "::error:: npm publish failed for $pkg: ${err_tail}"
+            if [ $status -eq 0 ]; then continue; fi
+            if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E409" "/tmp/${pkg}.log"; then
+              echo "::warning:: $pkg already published (or version exists); continuing"
+              continue
+            fi
+            if grep -Eqi "E_STAGE_REQUIRED" "/tmp/${pkg}.log"; then
+              echo "::notice:: Direct publish not allowed (stage-only token); staging $pkg instead"
+              set +e
+              (cd "$dir" && npm stage publish --access public) > "/tmp/${pkg}-stage.log" 2>&1
+              stage_status=$?
+              cat "/tmp/${pkg}-stage.log"
+              set -e
+              if [ $stage_status -ne 0 ]; then
+                err=$(tail -n 20 "/tmp/${pkg}-stage.log" | tr '\n' ' ' | cut -c1-900)
+                echo "::error:: npm stage publish failed for $pkg: $err"
                 exit 1
               fi
+              echo "::warning:: $pkg staged; a maintainer must approve it on npmjs.com before it goes live"
+              continue
             fi
+            err=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
+            echo "::error:: npm publish failed for $pkg: $err"
+            exit 1
           done
