@@ -45,6 +45,18 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm whoami
 
+      - name: Verify npm scope exists
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /tmp/scope.json -w "%{http_code}" "https://registry.npmjs.org/-/org/prompt-studio")
+          echo "HTTP $code"
+          cat /tmp/scope.json | head -c 300; echo
+          if [ "$code" = "404" ] || grep -q "ResourceNotFound" /tmp/scope.json; then
+            echo "::error:: npm scope @prompt-studio does not exist on npmjs.org. Create the organization at https://www.npmjs.com/org/create (name: prompt-studio), grant your account publish access, then re-run."
+            exit 1
+          fi
+          echo "npm scope @prompt-studio exists"
+
       - name: Publish packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
