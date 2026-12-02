@@ -63,10 +63,11 @@ jobs:
             cat "/tmp/${pkg}.log"
             set -e
             if [ $status -ne 0 ]; then
-              if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E403.*publish|you do not have permission to publish" "/tmp/${pkg}.log"; then
+              if grep -Eqi "cannot publish over|previously published|EPUBLISHCONFLICT|E409" "/tmp/${pkg}.log"; then
                 echo "::warning:: $pkg already published (or version exists); continuing"
               else
-                echo "::error:: npm publish failed for $pkg"
+                err_tail=$(tail -n 20 "/tmp/${pkg}.log" | tr '\n' ' ' | cut -c1-900)
+                echo "::error:: npm publish failed for $pkg: ${err_tail}"
                 exit 1
               fi
             fi
