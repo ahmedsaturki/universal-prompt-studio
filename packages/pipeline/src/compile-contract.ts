@@ -26,6 +26,7 @@ import { reviseStage } from "./stages/revise.js";
 import { createPipelineContext, generateTraceId } from "./pipeline.js";
 import { detectInputLanguage } from "./lang/ar.js";
 import type { BlockingQuestion, PipelineContext } from "./types.js";
+import { createHash } from "node:crypto";
 
 // ============================================================================
 // Types
@@ -66,6 +67,8 @@ export interface CompilePromptResult {
   inputLanguage: string;
   traceId: string;
   durationMs: number;
+  /** Reproducibility hash: sha256 of input + compiler version. */
+  hash?: string;
   /** Measured per-stage timings, not estimates. */
   results: RefineStageResult[];
 }
@@ -322,6 +325,10 @@ export async function compilePrompt(
   );
   const lint = lintPrompt(rendered, { maxWords: options.maxWords });
 
+  const hash = createHash("sha256")
+    .update(trimmed + "\u00000.1.8")
+    .digest("hex")
+    .slice(0, 16);
   const result: CompilePromptResult = {
     ir: compiled.ir,
     rendered,
@@ -330,6 +337,7 @@ export async function compilePrompt(
     questions: questionsFromIR(compiled.ir),
     inputLanguage,
     traceId: context.traceId,
+    hash,
     durationMs: Date.now() - startedAt,
     results: [
       { stage: "understand", success: true, durationMs: understandMs },

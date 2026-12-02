@@ -1545,6 +1545,45 @@ app.put(
 );
 
 /**
+ * Fork (duplicate) a saved prompt in the library
+ */
+app.post(
+  `${API_BASE_PATH}/library/:id/fork`,
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const existing = await storage.getPrompt(req.params.id);
+      if (!existing) {
+        sendError(res, 404, ERROR_TYPES.NOT_FOUND, "Prompt not found");
+        return;
+      }
+      const now = new Date().toISOString();
+      const newTitle = `Copy of ${existing.tags?.title || "prompt"}`;
+      const id = await storage.createPrompt({
+        id: generateId(),
+        contentHash: existing.contentHash,
+        content: existing.content,
+        ir: existing.ir,
+        targetId: existing.targetId,
+        outputLanguage: existing.outputLanguage,
+        tags: { ...(existing.tags || {}), title: newTitle },
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+      });
+      addRateLimitHeaders(res);
+      res.setHeader("Cache-Control", "no-store");
+      res.status(201).json({ id, title: newTitle, createdAt: now });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to fork prompt", {
+        error: errMsg,
+      });
+    }
+  },
+);
+
+/**
  * Compare two saved prompts structurally (Versioned)
  */
 app.post(
@@ -3028,6 +3067,8 @@ const knownRoutes = [
   { path: "/v1/library/export", methods: ["GET"] },
   { path: "/v1/library/:id", methods: ["PUT", "DELETE"] },
   { path: "/v1/library/compare", methods: ["POST"] },
+  { path: "/v1/library/:id/fork", methods: ["POST"] },
+  { path: "/v1/badge", methods: ["GET"] },
   { path: "/v1/export", methods: ["POST"] },
   { path: "/v1/servers", methods: ["GET", "POST"] },
   { path: "/v1/servers/:id", methods: ["GET", "PATCH", "DELETE"] },
