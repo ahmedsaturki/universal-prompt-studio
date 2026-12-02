@@ -1,0 +1,46 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*' # Triggers on version tags like v0.1.9
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: npm run build
+
+      - name: Publish packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          for pkg in core pipeline storage shared cli mcp-server skill; do
+            dir="packages/$pkg"
+            if [ ! -f "$dir/package.json" ]; then
+              echo "Skipping $pkg (no package.json)"
+              continue
+            fi
+            echo "=== Publishing $pkg ==="
+            (cd "$dir" && npm publish --access public) || {
+              echo "Publish failed or already published for $pkg; continuing"
+            }
+          done
