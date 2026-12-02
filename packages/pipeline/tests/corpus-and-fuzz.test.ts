@@ -19,18 +19,45 @@ const here = dirname(fileURLToPath(import.meta.url));
 const corpus: string[] = JSON.parse(
   readFileSync(join(here, "fixtures", "corpus.json"), "utf8"),
 );
-const golden: Array<{
+const UPDATE = process.env.UPDATE_SNAPSHOTS === "1";
+
+const goldenPath = join(here, "fixtures", "corpus-golden.json");
+let golden: Array<{
   input: string;
   rendered: string;
   score: number;
   verdict: string;
   questions: number;
   inputLanguage: string;
-}> = JSON.parse(
-  readFileSync(join(here, "fixtures", "corpus-golden.json"), "utf8"),
-);
+}>;
+try {
+  golden = JSON.parse(readFileSync(goldenPath, "utf8"));
+} catch {
+  golden = [];
+}
 
 describe("IR corpus snapshot", () => {
+  if (UPDATE) {
+    it("regenerates corpus-golden.json", async () => {
+      const out: typeof golden = [];
+      for (const input of corpus) {
+        const result = await compilePrompt(input);
+        out.push({
+          input,
+          rendered: result.rendered,
+          score: result.lint.score,
+          verdict: result.lint.verdict,
+          questions: result.questions.length,
+          inputLanguage: result.inputLanguage,
+        });
+      }
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(goldenPath, JSON.stringify(out, null, 2) + "\n");
+      console.log(`UPDATE_SNAPSHOTS: wrote ${out.length} entries to ${goldenPath}`);
+    });
+    return;
+  }
+
   it("corpus and golden have the same length", () => {
     assert.equal(corpus.length, golden.length);
   });
