@@ -3,6 +3,8 @@
  * API client for template library, import/export, sharing, and metrics.
  */
 
+import type { PromptIR } from "@prompt-studio/core";
+
 // Same origin by default; the dev server proxies /v1 to the API.
 const API_BASE = import.meta.env.VITE_API_BASE || window.location.origin;
 const API_KEY = import.meta.env.VITE_API_KEY || "";
@@ -27,6 +29,10 @@ export interface LibraryItem {
   createdAt: string;
   rating?: number;
   usageCount?: number;
+  /** True when the saved prompt carries its compiled IR */
+  hasIr?: boolean;
+  /** The compiled IR, so a saved prompt reopens in the workspace */
+  ir?: PromptIR;
 }
 
 export interface LibraryResponse {
@@ -187,7 +193,25 @@ export async function getTemplateLibrary(
     );
   }
 
-  return response.json();
+  // The API answers with `templates`; the component expects `items`. Mapping
+  // here keeps one contract: without it the library rendered `undefined` and
+  // crashed on `.filter`.
+  const data = (await response.json()) as {
+    templates?: Template[];
+    items?: Template[];
+    total?: number;
+    page?: number;
+    limit?: number;
+    totalPages?: number;
+  };
+
+  return {
+    items: data.templates ?? data.items ?? [],
+    total: data.total ?? 0,
+    page: data.page ?? page,
+    limit: data.limit ?? limit,
+    totalPages: data.totalPages ?? 1,
+  };
 }
 
 /**

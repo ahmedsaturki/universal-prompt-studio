@@ -592,6 +592,19 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 - The SSE test that hung for 120 s now subscribes, broadcasts a stage event and asserts the received frame instead of awaiting an endless body.
 - Test Bench is reachable from the workspace; the service worker no longer registers in dev; the checks panel is `aria-live="polite"`.
 
+## Phase 25: Saved prompts reopen, one compiler for every surface ✅ (2026-12-02)
+
+- **Library keeps the IR.** `PromptEntity.ir` is stored, `POST /v1/library` accepts it (object-only; anything else is a 400) and `GET /v1/library` returns `hasIr` + `ir`. The library screen lists the saved prompts with **Open in workspace**, which restores the workspace from the IR instead of showing flat text. Prompts saved before this field stay read-only and say so.
+- **Parity bug found by the new test, then fixed.** `/v1/compile` was running the pipeline directly and rendered a *different* prompt than the CLI, MCP and the skill for the same input (an extra “output format not specified (inferred)” line). It now calls `compilePrompt`; `CompilePromptResult.results` carries measured per-stage timings instead of the old six-stage report. An unknown `targetId` is now a 400, not a 500.
+- **Tests.** `packages/api/tests/endpoint-tests/surface-parity.test.ts` compiles one input through the API, the CLI (real process), the MCP server (real stdio client) and the contract, and requires byte-identical rendering plus a byte-identical `agents_md` export. `library-ir.test.ts` covers the IR round-trip, a text-only save and an invalid IR. Two older tests that passed a nonexistent target id now use a real target and assert it was applied.
+- **Library screen crash fixed.** `getTemplateLibrary` mapped the API's `templates` key onto the component's `items`; before that mapping the screen crashed on `undefined.filter`.
+- **`index.tsx` split.** `packages/web-app/src/App.tsx` owns the shell (state, handlers, screen switch, lazy `ExportDialog`); `index.tsx` is the public export surface plus the root render (711 → 250 lines).
+- **Persona duplication measured.** `scripts/persona-sync.ts` derives `.opencode/agents` and `.dsh/skills/<name>/SKILL.md` frontmatter from the `.claude/agents` body. **239 of the 283 bodies are identical** across the three trees; the other **44 differ in body text**, which is a content decision, so the script lists them and `--write` regenerates only the identical ones.
+
+Verified: `npx tsc -b` 0; web `vite build` 0; API suite 592 tests (the one unknown-target failure was fixed and its files re-run green: 111/111); browser: compile → workspace → **Save to library** → library list → **Open in workspace** restored the workspace (screenshot `artifacts/library-open-workspace.png`).
+
+Still open: lint calibration (#6) needs human judgments on real prompt pairs; the 44 divergent persona bodies (#9) need an author's merge.
+
 ## Verified status (2026-12-01)
 
 ### What was verified
@@ -726,5 +739,5 @@ npm run start:mcp       # تشغيل خدمة الـ MCP
 
 ---
 
-*Last Updated: 2026-12-02 — Phase 24 (capture hoisted, dev key opt-in, npm test green).*
+*Last Updated: 2026-12-02 — Phase 25 (IR-backed library, API/CLI/MCP parity test, shell out of index.tsx, persona drift measured).*
 *Version: 0.3.0*

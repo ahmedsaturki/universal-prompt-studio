@@ -89,8 +89,10 @@ import type {
 } from "./types.js";
 import {
   createJSONRepository,
+  type PromptEntity,
   type PromptFilters,
 } from "@prompt-studio/storage";
+import { compilePrompt } from "@prompt-studio/pipeline";
 import {
   securityHeadersMiddleware,
   createRateLimitMiddleware,
@@ -810,35 +812,24 @@ app.post(
         .update(body.content)
         .digest("hex");
 
-      // Create initial IR from input
-      const ir: PromptIR = {
-        schemaVersion: "1.0.0",
-        id: generateId(),
-        sourceHash,
-        outputLanguage: body.outputLanguage || "en",
-        intent: createDefaultIntent(body.content),
-        target: body.targetId
-          ? { id: body.targetId, version: "1.0.0" }
-          : { id: "chat_completion", version: "1.0.0" },
-        tags: {},
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      const context = createPipelineContext({
-        mode: body.mode || "quick",
-        inputLanguage: (body.context?.inputLanguage as any) || "en",
-        outputLanguage: body.outputLanguage || "en",
-        costBudget: body.costBudget,
+      // One contract for every surface. This endpoint used to run the pipeline
+      // directly, which rendered a different prompt than the CLI, MCP and the
+      // skill for the same input; calling the contract removes that divergence.
+      const compiled = await compilePrompt(body.content, {
+        targetId: body.targetId,
+        outputLanguage: body.outputLanguage,
+        inputLanguage: (body.context?.inputLanguage as string) || undefined,
+        mode: body.mode,
       });
-      context.traceId = traceId;
-      context.rawInput = body.content;
+
+      const ir: PromptIR = { ...compiled.ir, sourceHash };
 
       // Store in storage for later retrieval
       await storage.createPrompt({
         id: ir.id,
-        contentHash: ir.sourceHash,
+        contentHash: sourceHash,
         content: body.content,
+        ir,
         targetId: body.targetId || "chat_completion",
         outputLanguage: body.outputLanguage || "en",
         tags: { mode: body.mode || "quick" },
@@ -847,52 +838,13 @@ app.post(
         version: 1,
       });
 
-      // Create a mock adapter for compilation (without actual LLM calls)
-      const mockAdapter = {
-        complete: async () => ({
-          usage: { inputTokens: 0, outputTokens: 0 },
-          content: "",
-        }),
-        route: async () => ({
-          usage: { inputTokens: 0, outputTokens: 0 },
-          content: "",
-        }),
-      };
-
-      // Create SSE event listener callback
-      const onPipelineEvent = (event: any) => {
-        const sseEvent = mapPipelineEventToSSE(event);
-        // Send SSE event to all subscribers of this trace
-        sseManager.sendToTopic(traceId, sseEvent);
-
-        // Clean up topic after pipeline is done
-        if (event.type === "done") {
-          sseManager.removeTopic(traceId);
-        }
-      };
-
-      const runner = await createPipeline(
-        mockAdapter,
-        body.mode || "quick",
-        body.outputLanguage || "en",
-        onPipelineEvent,
-      );
-      const result = await runner.run(ir, context);
-
       const response: CompileResponse = {
-        ir: { ...result.ir, sourceHash },
+        ir,
         // Same questions the panel shows, so every surface (web, CLI, MCP)
         // can ask them without guessing from the IR.
-        questions: questionsForIR(result.ir),
-        results: result.results.map((r) => ({
-          stage: r.stage,
-          success: r.success,
-          durationMs: r.durationMs,
-          fromCache: r.fromCache,
-          warnings: r.warnings,
-          assumptions: r.assumptions,
-          error: r.error,
-        })),
+        questions: compiled.questions,
+        // Measured inside the contract, not re-derived here.
+        results: compiled.results,
         traceId,
         requestId: (req as any).id,
         tokensUsed: {
@@ -906,6 +858,14 @@ app.post(
       res.json(response);
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
+      // An unknown target is the caller's mistake, not a server fault.
+      if (errMsg.startsWith("Unknown target")) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "targetId",
+          message: errMsg,
+        });
+        return;
+      }
       sendError(res, 500, ERROR_TYPES.INTERNAL, "Failed to compile prompt", {
         error: errMsg,
       });
@@ -1381,6 +1341,10 @@ app.get(
         tags: p.tags,
         outputLanguage: p.outputLanguage,
         createdAt: p.createdAt,
+        // A saved prompt with its IR can be reopened in the workspace; one
+        // saved before the IR was stored stays read-only.
+        hasIr: Boolean(p.ir),
+        ir: p.ir,
       }));
 
       const response: LibraryResponse = {
@@ -1416,6 +1380,7 @@ app.post(
     try {
       const body = req.body as {
         content?: string;
+        ir?: unknown;
         title?: string;
         targetId?: string;
         outputLanguage?: string;
@@ -1438,6 +1403,20 @@ app.post(
         return;
       }
 
+      // The IR is optional (older callers only send rendered text) but when it
+      // is present it must be an object, so the saved prompt can reopen in the
+      // workspace instead of being read back as flat text.
+      if (
+        body.ir !== undefined &&
+        (body.ir === null || typeof body.ir !== "object" || Array.isArray(body.ir))
+      ) {
+        sendError(res, 400, ERROR_TYPES.VALIDATION, "Bad Request", {
+          field: "ir",
+          message: "IR must be an object when provided",
+        });
+        return;
+      }
+
       const now = new Date().toISOString();
       const tags: Record<string, string> = {
         ...(body.tags || {}),
@@ -1448,6 +1427,7 @@ app.post(
         id: generateId(),
         contentHash: createHash("sha256").update(body.content).digest("hex"),
         content: body.content,
+        ir: body.ir as PromptEntity["ir"],
         targetId: body.targetId || "chat_completion",
         outputLanguage: body.outputLanguage || "en",
         tags,

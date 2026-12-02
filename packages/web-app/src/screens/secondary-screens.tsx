@@ -7,9 +7,20 @@
  */
 
 import React from "react";
+import type { PromptIR } from "@prompt-studio/core";
 
 import { TestBenchDashboard } from "../components/test-bench/TestBenchDashboard";
 import TemplateLibrary from "../components/templates/TemplateLibrary";
+import {
+  getLibraryItems,
+  type LibraryItem,
+} from "../services/templateService";
+
+export interface SavedPrompt {
+  ir: PromptIR;
+  name: string;
+  description?: string;
+}
 
 export const TestBenchScreen: React.FC<{
   testBench: any;
@@ -218,14 +229,135 @@ export const DecomposeScreen: React.FC<DecomposeScreenProps> = ({
       ),
   );
 
-export const LibraryScreen: React.FC<{ language: "en" | "ar" }> = ({
+const LIBRARY_COPY = {
+  en: {
+    saved: "Saved prompts",
+    empty: "Nothing saved yet. Compile a prompt and press “Save to library”.",
+    loading: "Loading saved prompts…",
+    retry: "Retry",
+    open: "Open in workspace",
+    noIr: "Saved without its IR — text only",
+  },
+  ar: {
+    saved: "الـprompts المحفوظة",
+    empty: "لا شيء محفوظ بعد. جمّع prompt واضغط «احفظ في المكتبة».",
+    loading: "جارٍ تحميل الـprompts المحفوظة…",
+    retry: "أعد المحاولة",
+    open: "افتح في الـworkspace",
+    noIr: "محفوظ بلا IR — نص فقط",
+  },
+} as const;
+
+export interface LibraryScreenProps {
+  language: "en" | "ar";
+  /** Reopens a saved prompt in the workspace with its IR. */
+  onOpenPrompt: (prompt: SavedPrompt) => void;
+}
+
+export const LibraryScreen: React.FC<LibraryScreenProps> = ({
   language,
-}) =>
-  React.createElement(
-    "div",
-    {
-      className: "min-h-screen bg-subtle p-4",
-      dir: language === "ar" ? "rtl" : "ltr",
-    },
-    React.createElement(TemplateLibrary),
+  onOpenPrompt,
+}) => {
+  const t = LIBRARY_COPY[language];
+  const [items, setItems] = React.useState<LibraryItem[]>([]);
+  const [state, setState] = React.useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [error, setError] = React.useState<string | null>(null);
+  const [reload, setReload] = React.useState(0);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setState("loading");
+    setError(null);
+    getLibraryItems()
+      .then((data) => {
+        if (cancelled) return;
+        setItems(data.items);
+        setState("ready");
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setError(e instanceof Error ? e.message : String(e));
+        setState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reload]);
+
+  return (
+    <div
+      className="min-h-screen bg-subtle p-4 space-y-4"
+      dir={language === "ar" ? "rtl" : "ltr"}
+    >
+      <section
+        className="bg-card p-4 rounded-lg border border-border"
+        aria-label={t.saved}
+        aria-busy={state === "loading"}
+      >
+        <h2 className="text-lg font-medium text-text mb-3">{t.saved}</h2>
+
+        {state === "loading" && (
+          <p className="text-sm text-muted" role="status">
+            {t.loading}
+          </p>
+        )}
+
+        {state === "error" && (
+          <div role="alert" className="space-y-2">
+            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <button
+              onClick={() => setReload((n) => n + 1)}
+              className="px-3 py-1 text-sm bg-subtle hover:bg-muted rounded"
+            >
+              {t.retry}
+            </button>
+          </div>
+        )}
+
+        {state === "ready" && items.length === 0 && (
+          <p className="text-sm text-muted">{t.empty}</p>
+        )}
+
+        {state === "ready" && items.length > 0 && (
+          <ul className="space-y-2">
+            {items.map((item) => (
+              <li
+                key={item.id}
+                className="flex items-start justify-between gap-3 bg-subtle p-3 rounded border border-border"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-text break-words">
+                    {item.name}
+                  </p>
+                  <p className="text-xs text-muted">{item.description}</p>
+                  {!item.ir && (
+                    <p className="text-xs text-muted">{t.noIr}</p>
+                  )}
+                </div>
+                <button
+                  onClick={() => {
+                    if (!item.ir) return;
+                    onOpenPrompt({
+                      ir: item.ir,
+                      name: item.name,
+                      description: item.description,
+                    });
+                  }}
+                  disabled={!item.ir}
+                  title={item.ir ? undefined : t.noIr}
+                  className="shrink-0 px-3 py-1 text-xs bg-primary-600 text-white rounded hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {t.open}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <TemplateLibrary />
+    </div>
   );
+};

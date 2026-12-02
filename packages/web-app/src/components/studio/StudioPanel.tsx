@@ -236,6 +236,9 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
     try {
       await post("/library", {
         content: activeIr.rendered || "",
+        // The IR travels with the saved prompt so it can be reopened in the
+        // workspace instead of only being read back as flat text.
+        ir: activeIr,
         title: (activeIr.intent?.goal || "").slice(0, 90),
         targetId: activeIr.target?.id,
         outputLanguage: activeIr.outputLanguage,

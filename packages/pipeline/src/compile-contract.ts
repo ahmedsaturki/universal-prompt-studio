@@ -66,6 +66,8 @@ export interface CompilePromptResult {
   inputLanguage: string;
   traceId: string;
   durationMs: number;
+  /** Measured per-stage timings, not estimates. */
+  results: RefineStageResult[];
 }
 
 export interface UnderstandPromptResult {
@@ -274,19 +276,23 @@ export async function compilePrompt(
 
   const baseIR = createPromptIR(trimmed, outputLanguage, target);
 
+  const understandStarted = Date.now();
   const understood = await understandStage.run(
     { ir: baseIR, traceId: context.traceId, input: trimmed },
     context,
   );
+  const understandMs = Date.now() - understandStarted;
 
   // Guided loop: answers are merged before rendering, so the compiled prompt
   // reflects the clarification instead of merely listing the gap.
   const withAnswers = applyAnswers(understood.ir, options.answers);
 
+  const compileStarted = Date.now();
   const compiled = await compileStage.run(
     { ir: withAnswers, traceId: context.traceId, input: trimmed },
     context,
   );
+  const compileMs = Date.now() - compileStarted;
 
   const rendered = applyGlossary(
     compiled.ir.rendered || "",
@@ -303,6 +309,10 @@ export async function compilePrompt(
     inputLanguage,
     traceId: context.traceId,
     durationMs: Date.now() - startedAt,
+    results: [
+      { stage: "understand", success: true, durationMs: understandMs },
+      { stage: "compile", success: true, durationMs: compileMs },
+    ],
   };
 }
 

@@ -446,11 +446,24 @@ describe("Compile Endpoint", () => {
       const res = await authenticatedRequest("/v1/compile", {
         method: "POST",
         body: JSON.stringify({
-          content: "test prompt",
-          targetId: "refined-output-v2",
+          content: "Write the house style guide for our support team.",
+          targetId: "system_prompt",
         }),
       });
       assert.equal(res.status, 200);
+      const body = (await res.json()) as { ir: { target: { id: string } } };
+      assert.equal(body.ir.target.id, "system_prompt");
+    });
+
+    it("rejects an unknown targetId with 400", async () => {
+      const res = await authenticatedRequest("/v1/compile", {
+        method: "POST",
+        body: JSON.stringify({
+          content: "test prompt",
+          targetId: "not-a-real-target",
+        }),
+      });
+      assert.equal(res.status, 400);
     });
   });
 

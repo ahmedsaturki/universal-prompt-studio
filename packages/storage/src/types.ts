@@ -20,6 +20,15 @@ export interface PromptEntity {
   /** The prompt content (markdown or text) */
   content: string;
 
+  /**
+   * The compiled IR this content was rendered from.
+   *
+   * Without it a saved prompt is a dead copy of its rendered text: it can be
+   * read but not reopened in the workspace. Optional because prompts saved
+   * before this field existed only have their rendered content.
+   */
+  ir?: PromptIR;
+
   /** Target ID for the prompt */
   targetId: string;
 

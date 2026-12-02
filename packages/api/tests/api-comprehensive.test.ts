@@ -294,11 +294,16 @@ describe("Compile Endpoint", () => {
       method: "POST",
       body: JSON.stringify({
         content: "Write a test prompt",
-        targetId: "llm-compiler",
+        targetId: "markdown_prompt",
       }),
     });
 
     assert.equal(response.status, 200);
+    assert.equal(
+      (data as { ir: { target: { id: string } } }).ir.target.id,
+      "markdown_prompt",
+      "the requested target is the one applied",
+    );
     assert.ok(data.requestId, "Response should include requestId");
     assert.equal(
       typeof data.requestId,

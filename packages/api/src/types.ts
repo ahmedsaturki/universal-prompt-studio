@@ -234,10 +234,17 @@ export interface LibraryItem {
   tags: Record<string, string | string[]>;
   /** Creation date */
   createdAt: string;
-  /** Rating (if available) */
+    /** Rating (if available) */
   rating?: number;
+
   /** Usage count */
   usageCount?: number;
+
+  /** True when the saved prompt carries its compiled IR */
+  hasIr?: boolean;
+
+  /** The compiled IR, so a saved prompt reopens in the workspace */
+  ir?: PromptIR;
 }
 
 export interface LibraryResponse {
