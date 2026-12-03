@@ -12,5 +12,10 @@
     "dev": "tsc --watch",
     "test": "tsc --noEmit"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmedsaturki/universal-prompt-studio.git",
+    "directory": "packages/shared"
+  }
 }

@@ -13,5 +13,10 @@
   "dependencies": {
     "@prompt-studio/core": "0.1.8"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmedsaturki/universal-prompt-studio.git",
+    "directory": "packages/storage"
+  }
 }
