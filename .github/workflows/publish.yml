@@ -76,9 +76,14 @@ jobs:
             fi
             # OIDC failure: npm swallows the exchange error, so re-run verbose to surface it.
             if grep -Eqi "ENEEDAUTH" "/tmp/${pkg}.log"; then
+              name=$(node -p "require('./${dir}/package.json').name")
               (cd "$dir" && npm publish --access public --provenance --loglevel=verbose) >"/tmp/${pkg}-oidc.log" 2>&1
+              if grep -qi "package not found" "/tmp/${pkg}-oidc.log"; then
+                echo "::error:: $name is not fully published on npm (only a staged-publish placeholder exists), so trusted publishing cannot be configured for it yet. Publish it once with a token, or approve its staged version at https://www.npmjs.com/package/$name, then add the trusted publisher (repo ahmedsaturki/universal-prompt-studio, workflow publish.yml) and re-run."
+                exit 1
+              fi
               reason=$(grep -iE "oidc|token exchange|trusted" "/tmp/${pkg}-oidc.log" | tail -n 4 | tr '\n' ' ' | cut -c1-700)
-              echo "::error:: OIDC auth failed for $pkg. npm log: ${reason:-<none>}. Configure a trusted publisher on npmjs.com for this package (provider GitHub Actions, repo ahmedsaturki/universal-prompt-studio, workflow publish.yml) and ensure package.json repository.url matches."
+              echo "::error:: OIDC auth failed for $name. npm log: ${reason:-<none>}. Configure a trusted publisher on npmjs.com (provider GitHub Actions, repo ahmedsaturki/universal-prompt-studio, workflow publish.yml) and ensure package.json repository.url matches."
               exit 1
             fi
             echo "::error:: npm publish failed for $pkg: $(tail_err "/tmp/${pkg}.log")"
