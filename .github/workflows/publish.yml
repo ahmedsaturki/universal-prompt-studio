@@ -62,7 +62,7 @@ jobs:
             dir="packages/$pkg"
             [ -f "$dir/package.json" ] || { echo "Skipping $pkg (no package.json)"; continue; }
             echo "=== Publishing $pkg ==="
-            (cd "$dir" && npm publish --access public --provenance) >"/tmp/${pkg}.log" 2>&1
+            (cd "$dir" && npm publish --access public) >"/tmp/${pkg}.log" 2>&1
             status=$?
             cat "/tmp/${pkg}.log"
             [ "$status" -eq 0 ] && continue
@@ -77,7 +77,7 @@ jobs:
             # OIDC failure: npm swallows the exchange error, so re-run verbose to surface it.
             if grep -Eqi "ENEEDAUTH" "/tmp/${pkg}.log"; then
               name=$(node -p "require('./${dir}/package.json').name")
-              (cd "$dir" && npm publish --access public --provenance --loglevel=verbose) >"/tmp/${pkg}-oidc.log" 2>&1
+              (cd "$dir" && npm publish --access public --loglevel=verbose) >"/tmp/${pkg}-oidc.log" 2>&1
               if grep -qi "package not found" "/tmp/${pkg}-oidc.log"; then
                 echo "::error:: $name is not fully published on npm (only a staged-publish placeholder exists), so trusted publishing cannot be configured for it yet. Publish it once with a token, or approve its staged version at https://www.npmjs.com/package/$name, then add the trusted publisher (repo ahmedsaturki/universal-prompt-studio, workflow publish.yml) and re-run."
                 exit 1

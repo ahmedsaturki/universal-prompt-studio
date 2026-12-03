@@ -48,5 +48,26 @@ npm run start:mcp
 - جميع معايير Lighthouse محققة (Performance 100, Accessibility 92, Best Practices 100, SEO 100)
 - جميع المكونات متكاملة بشكل كامل
 
+## النشر على npm
+
+النشر يتم تلقائيًا عند الدفع إلى `main` عبر `.github/workflows/publish.yml` باستخدام **OIDC Trusted Publishing** (بدون `NPM_TOKEN` وبدون خطوة staging). يولّد npm بيان provenance تلقائيًا مع OIDC، لذلك لا حاجة لتمرير `--provenance`.
+
+### خطوات التهيئة الأولى (مرة واحدة فقط)
+
+الحزم السبع (`@prompt-studio/core`, `pipeline`, `storage`, `shared`, `cli`, `skill`, و`prompt-studio-mcp`) موجودة حاليًا على npm كـ `0.0.0-stage` فقط (placeholder من staged publishing)، ولا يمكن إضافة trusted publisher لحزمة غير منشورة فعليًا.
+
+1. **اجعل كل حزمة موجودة فعليًا**: انشرها مرة واحدة باستخدام token يملك صلاحية النشر المباشر، أو وافق على النسخة المُجهَّزة (staged) على npmjs.com (`npm stage list` ثم approve مع 2FA).
+2. **أضف trusted publisher لكل حزمة**: npmjs.com → صفحة الحزمة → Settings → Publishing access → Add trusted publisher → GitHub Actions، مع:
+   - Repository: `ahmedsaturki/universal-prompt-studio`
+   - Workflow filename: `publish.yml`
+   - Environment: فارغ (بدون)
+3. **إذا كانت أول نسخة فعلية هي `0.1.8`**: ارفع إصدار الحزم السبع إلى `0.1.9` (npm لا يسمح بالكتابة فوق نسخة موجودة) ثم ادفع إلى `main`.
+4. بعد ذلك يعمل النشر عبر OIDC مع provenance تلقائي.
+
+ملاحظات:
+- `package.json` لكل حزمة يحتوي `repository.url` (مطلوب من trusted publishing) و`directory` الخاص بالحزمة.
+- لا تضع `registry-url` في `actions/setup-node` لأنه يضيف `_authToken` فارغًا يعطّل OIDC؛ يضبط الـ workflow السجل عبر `npm config set registry`.
+- يتطلب trusted publishing: npm ≥ 11.5.1 و`permissions: id-token: write` (كلاهما مفعّل في الـ workflow).
+
 ## الدعم
 لأي استفسارات أو مشاكل، يرجى التواصل عبر [رابط الدعم](https://github.com/ahmedclaude/universal-prompt-studio/issues)
