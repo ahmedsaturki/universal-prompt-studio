@@ -34,6 +34,21 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Configure npm for trusted publishing
+        run: |
+          # Registry must be set explicitly; without it npm never attempts the OIDC exchange.
+          # Written to the user npmrc (NPM_CONFIG_USERCONFIG) so it applies to every
+          # `cd packages/<pkg> && npm publish`. No _authToken is written (OIDC only).
+          npm config set registry https://registry.npmjs.org/
+          v=$(npm --version)
+          major=${v%%.*}
+          minor=$(cut -d. -f2 <<< "$v")
+          if [ "$major" -lt 11 ] || { [ "$major" -eq 11 ] && [ "$minor" -lt 5 ]; }; then
+            echo "::error:: npm $v does not support trusted publishing (needs >= 11.5.1). Use a Node 24 image or run npm install -g npm@11."
+            exit 1
+          fi
+          echo "-> npm $v"
+
       - name: Publish packages
         run: |
           set +e
